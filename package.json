@@ -1,0 +1,21 @@
+{
+  "name": "matirqhub-electron",
+  "version": "4.0.2",
+  "description": "MatirqHub — Premium Purple AI Gaming Platform (Electron)",
+  "main": "main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.matirqhub.app",
+    "productName": "MatirqHub",
+    "files": ["main/**", "preload.js", "src/**", "assets/**"],
+    "extraResources": [{ "from": "assets/bin", "to": "bin" }],
+    "win": { "target": ["zip"], "signAndEditExecutable": false }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}
