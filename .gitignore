@@ -1,0 +1,5 @@
+node_modules/
+dist/
+assets/bin/opencode.exe
+package-lock.json
+
