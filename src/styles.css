@@ -246,6 +246,36 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .modal input{width:100%;background:#0d1020;border:1px solid var(--border);border-radius:9px;padding:10px;outline:none}
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 
+/* v5 animations */
+@keyframes fadeSlideIn{from{opacity:0;transform:translateY(10px) scale(.995)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes floatOrb{0%,100%{transform:translate(0,0)}50%{transform:translate(18px,-14px)}}
+@keyframes shimmer{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes pulseGlow{0%,100%{box-shadow:0 0 0 0 rgba(146,46,255,.25)}50%{box-shadow:0 0 0 10px rgba(146,46,255,0)}}
+.page-enter{animation:fadeSlideIn .28s cubic-bezier(.2,.8,.2,1)}
+.card,.panel,.project-card,.chat-item,.rp-session,.stat{transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+.card:hover,.panel:hover,.project-card:hover{transform:translateY(-3px);box-shadow:0 18px 38px rgba(113,56,255,.18);border-color:rgba(176,122,255,.45)}
+.btn,.send-btn,.nav-item,.tab,.rp-new{transition:transform .16s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease}
+.btn:hover,.send-btn:hover,.rp-new:hover{transform:translateY(-1px)}
+.btn:active,.send-btn:active{transform:translateY(0) scale(.98)}
+.bg-orb{position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none;animation:floatOrb 9s ease-in-out infinite}
+.bg-orb.b{animation-duration:12s;animation-delay:-3s}
+.live-pulse{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.pulse-card{padding:14px;border-radius:16px;border:1px solid rgba(113,56,255,.35);background:linear-gradient(145deg,rgba(113,56,255,.16),rgba(16,17,34,.75));overflow:hidden;position:relative}
+.pulse-card:before{content:"";position:absolute;inset:-1px;background:linear-gradient(120deg,transparent,rgba(176,122,255,.14),transparent);background-size:200% 100%;animation:shimmer 4s linear infinite;pointer-events:none}
+.pulse-card .k{font-size:10px;color:#9ca0be;text-transform:uppercase;letter-spacing:.06em}
+.pulse-card .v{font-size:22px;font-weight:800;margin-top:4px}
+.pulse-card .s{font-size:11px;color:#8d91ac;margin-top:2px}
+.cmdk-overlay{position:fixed;inset:0;background:rgba(8,5,20,.55);backdrop-filter:blur(8px);display:none;align-items:flex-start;justify-content:center;padding-top:10vh;z-index:200}
+.cmdk-overlay.open{display:flex}
+.cmdk{width:min(720px,calc(100vw - 32px));background:linear-gradient(160deg,rgba(26,20,52,.98),rgba(12,13,28,.98));border:1px solid rgba(145,76,255,.5);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04);overflow:hidden;animation:fadeSlideIn .18s ease-out}
+.cmdk-input{width:100%;padding:16px 18px;background:transparent;border:none;border-bottom:1px solid var(--border);color:#fff;font:14px Outfit,sans-serif;outline:none}
+.cmdk-list{max-height:min(52vh,420px);overflow:auto;padding:8px}
+.cmdk-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;color:#d9dcef;font-size:13px}
+.cmdk-item:hover,.cmdk-item.active{background:rgba(113,56,255,.22);color:#fff}
+.cmdk-item .k{margin-left:auto;font-size:10px;color:#8f93ad;border:1px solid var(--border);padding:2px 6px;border-radius:6px}
+.cmdk-empty{padding:18px;color:#8f93ad;font-size:12px}
+.reduce-motion .page-enter,.reduce-motion .bg-orb,.reduce-motion .pulse-card:before,.reduce-motion .cmdk,.reduce-motion .msg,.reduce-motion .activity-pulse,.reduce-motion .rp-live-status:not(:empty):before{animation:none!important;transition:none!important}
+
 /* Live agent activity */
 .chat-head .status.done{color:#64e0b2;background:rgba(100,224,178,.08);border-color:rgba(100,224,178,.25)}
 .activity-card{margin:0 0 4px auto;max-width:78%;border:1px solid rgba(113,56,255,.55);border-radius:13px;
@@ -273,6 +303,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .attach-chip span{color:#9a9ebd}
 
 @media(max-width:1360px){
+  .live-pulse{grid-template-columns:repeat(2,minmax(0,1fr))}
   #shell{grid-template-columns:240px minmax(0,1fr) 340px}
   .feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
