@@ -8,7 +8,7 @@ const state = {
   settings: {
     provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
     key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
-    playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false
+    playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: ''
   },
   sessions: [],
   activeSessionId: null,
@@ -228,6 +228,7 @@ function renderRightPanel() {
       }).join('')}</div>
       <div class="rp-welcome"><div class="who">MatirqGPT</div><b>Привіт! 👋</b><p>Я твій AI-помічник у MatirqHub.<br>Чим можу допомогти?</p></div>
       <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-q="Оптимізуй гру">Оптимізувати</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
+      <div class="rp-workdir" id="rpWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">📁 <span>${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Обрати робочу папку')}</span></div>
       <div class="rp-live-status" id="rpStatus">${state.streaming ? escapeHtml(state.chatStatus || '🤔 Думаю...') : ''}</div>
       ${state.attachedImage ? `<div class="attach-chip" id="attachChip">🖼 ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
       <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">📎</button>
@@ -236,6 +237,16 @@ function renderRightPanel() {
       $('#rpNew', body).onclick = createChat;
       const chip = $('#attachChip', body);
       if (chip) chip.onclick = () => { state.attachedImage = ''; renderRightPanel(); };
+      const wd = $('#rpWorkDir', body);
+      if (wd) wd.onclick = async () => {
+        const p = await api.pickFolder();
+        if (!p) return;
+        state.settings.workDir = p;
+        saveSettings();
+        toast('Робочу папку обрано: ' + p.split(/[\\/]/).pop());
+        renderRightPanel();
+        if (state.route === 'chats') render();
+      };
       $$('.rp-session', body).forEach(n => n.onclick = () => { state.activeSessionId = n.dataset.id; persistSessions(); renderRightPanel(); });
       $$('[data-q]', body).forEach(b => b.onclick = () => sendMessage(b.dataset.q));
       $('#rpSend', body).onclick = () => {
@@ -268,6 +279,7 @@ function renderChatPage(c) {
   const s = activeSession();
   c.innerHTML = `<div class="chat-page">
     <div class="chat-head"><h2>${escapeHtml(s?.title || 'Чат')}</h2><span class="status" id="chatStatus">${escapeHtml(state.chatStatus || '')}</span>
+      <button class="btn ghost" id="chatWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">📁 ${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Папка')}</button>
       <button class="btn ghost" id="chatStop" style="margin-left:auto" ${state.streaming ? '' : 'disabled'}>⏹ Зупинити</button>
       <button class="btn ghost" id="chatRegen">↻ Регенерувати</button></div>
     <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
@@ -290,6 +302,14 @@ function renderChatPage(c) {
   };
   $('#chatStop', c).onclick = async () => { await api.chatStop(); finishStream(); toast('Генерацію зупинено'); };
   $('#chatRegen', c).onclick = () => regenerate();
+  $('#chatWorkDir', c).onclick = async () => {
+    const p = await api.pickFolder();
+    if (!p) return;
+    state.settings.workDir = p;
+    saveSettings();
+    toast('Робочу папку обрано: ' + p.split(/[\\/]/).pop());
+    if (state.route === 'chats') render();
+  };
   $$('[data-copy]', c).forEach(b => b.onclick = () => {
     const m = activeSession()?.messages[+b.dataset.copy];
     navigator.clipboard?.writeText(m?.text || '');
@@ -483,6 +503,7 @@ function viewSettings() {
       <div class="toggle-row"><span>Використовувати OpenCode CLI</span><div class="switch ${st.useOpencode ? 'on' : ''}" id="swOpencode"></div></div>
       <div class="field"><label>Модель OpenCode</label><input id="setOcModel" value="${escapeHtml(st.opencodeModel)}"></div>
       <div class="field"><label>Агент</label><input id="setAgent" value="${escapeHtml(st.agent)}"></div>
+      <div class="field"><label>Робоча папка агента</label><div style="display:flex;gap:8px"><input id="setWorkDir" value="${escapeHtml(st.workDir || '')}" placeholder="Обери папку, де агент працюватиме" style="flex:1"><button class="btn ghost" id="pickWorkDir">Обрати</button></div><div style="color:#7f84a8;font-size:11px;margin-top:4px">OpenCode виконуватиме команди й читатиме файли в цій папці.</div></div>
       <div class="field"><label>Провайдер (HTTP)</label><input id="setProvider" value="${escapeHtml(st.provider)}"></div>
       <div class="field"><label>Endpoint</label><input id="setEndpoint" value="${escapeHtml(st.endpoint)}"></div>
       <div class="field"><label>Модель</label><input id="setModel" value="${escapeHtml(st.model)}"></div>
@@ -507,6 +528,7 @@ function bindSettings() {
   $('#saveSettings').onclick = () => {
     Object.assign(state.settings, {
       opencodeModel: $('#setOcModel').value.trim(), agent: $('#setAgent').value.trim(),
+      workDir: $('#setWorkDir').value.trim(),
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
       model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim()
     });
@@ -524,6 +546,14 @@ function bindSettings() {
     $('#setLog').textContent = 'Завантажую OpenCode...';
     const r = await api.opencodeInstall();
     $('#setLog').textContent = r.ok ? `Встановлено: ${r.path}` : r.error;
+  };
+  $('#pickWorkDir').onclick = async () => {
+    const p = await api.pickFolder();
+    if (!p) return;
+    $('#setWorkDir').value = p;
+    state.settings.workDir = p;
+    saveSettings();
+    toast('Робочу папку обрано');
   };
 }
 
