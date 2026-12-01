@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('matirq', {
   // dialogs / shell
   pickFolder: () => ipcRenderer.invoke('dialog:pick-folder'),
   pickFile: () => ipcRenderer.invoke('dialog:pick-file'),
+  saveClipboardImage: (payload) => ipcRenderer.invoke('clipboard:save-image', payload),
   openPath: (p) => ipcRenderer.invoke('shell:open-path', p),
 
   // persistence
