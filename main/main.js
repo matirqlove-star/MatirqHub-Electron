@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '5.1.1';
+const APP_VERSION = '5.1.2';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -619,60 +619,81 @@ function runPs(script) {
 }
 
 ipcMain.handle('update:download', async (_e, info) => {
-  const url = info.asset?.url;
-  if (!url) return { ok: false, error: 'No update asset' };
-  const isZip = /\.zip$/i.test(info.asset.name || url);
-  const dest = path.join(userDir(), isZip ? 'MatirqHub.update.zip' : 'MatirqHub.update.exe');
-  await new Promise((resolve) => {
-    const follow = (u, redirects = 0) => {
-      if (redirects > 5) return resolve();
-      https.get(u, { headers: { 'User-Agent': 'MatirqHub-Updater' } }, res => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          res.resume(); return follow(res.headers.location, redirects + 1);
-        }
-        const file = fs.createWriteStream(dest);
-        const total = parseInt(res.headers['content-length'] || '0', 10);
-        let done = 0;
-        res.on('data', d => { done += d.length; if (win && total) win.webContents.send('update:progress', Math.round(done / total * 100)); });
-        res.on('end', () => { file.end(); resolve(); });
-        res.pipe(file);
-      }).on('error', () => resolve());
-    };
-    follow(url);
-  });
+  try {
+    const url = String(info?.asset?.url || '');
+    const name = String(info?.asset?.name || '');
+    if (!/^https:\/\/github\.com\//i.test(url)) return { ok: false, error: 'Недозволене джерело оновлення' };
+    if (!app.isPackaged) return { ok: false, error: 'Автооновлення доступне лише у встановленій/запакованій версії' };
 
-  let newRoot = null;
-  if (isZip) {
-    const tmp = path.join(userDir(), 'MatirqHub.update.new');
-    const ps = `$ErrorActionPreference='Stop'; if(Test-Path '${tmp.replace(/'/g, "''")}'){Remove-Item -Recurse -Force '${tmp.replace(/'/g, "''")}'}; Expand-Archive -Path '${dest.replace(/'/g, "''")}' -DestinationPath '${tmp.replace(/'/g, "''")}' -Force; $exe = Get-ChildItem '${tmp.replace(/'/g, "''")}' -Recurse -Filter MatirqHub.exe | Select-Object -First 1; if(-not $exe){throw 'exe not found'}; Write-Output $exe.DirectoryName`;
-    const out = await runPs(ps);
-    if (out.startsWith('ERR:') || !fs.existsSync(out)) return { ok: false, error: 'Не вдалося розпакувати оновлення: ' + out.slice(0, 300) };
-    newRoot = out;
-  } else {
-    newRoot = path.dirname(dest);
+    const isZip = /\.zip$/i.test(name || url);
+    const dest = path.join(userDir(), isZip ? 'MatirqHub.update.zip' : 'MatirqHub.update.exe');
+    try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch {}
+
+    const dlOk = await new Promise((resolve) => {
+      const follow = (u, redirects = 0) => {
+        if (redirects > 5) return resolve(false);
+        https.get(u, { headers: { 'User-Agent': 'MatirqHub-Updater' } }, res => {
+          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); return follow(res.headers.location, redirects + 1); }
+          if (res.statusCode !== 200) { res.resume(); return resolve(false); }
+          const file = fs.createWriteStream(dest);
+          const total = parseInt(res.headers['content-length'] || '0', 10);
+          let done = 0;
+          res.on('data', d => { done += d.length; if (win && total) win.webContents.send('update:progress', Math.min(100, Math.round(done / total * 100))); });
+          res.on('error', () => { try { file.close(); } catch {} resolve(false); });
+          file.on('error', () => { try { res.destroy(); } catch {} resolve(false); });
+          file.on('finish', () => file.close(() => resolve(true)));
+          res.pipe(file);
+        }).on('error', () => resolve(false));
+      };
+      follow(url);
+    });
+    if (!dlOk || !fs.existsSync(dest)) return { ok: false, error: 'Не вдалося завантажити оновлення' };
+    const size = fs.statSync(dest).size;
+    if (size < 1024 * 1024) { try { fs.unlinkSync(dest); } catch {} return { ok: false, error: 'Файл оновлення пошкоджений або неповний' }; }
+
+    let newRoot = null;
+    if (isZip) {
+      const tmp = path.join(userDir(), 'MatirqHub.update.new');
+      const ps = `$ErrorActionPreference='Stop'; if(Test-Path '${tmp.replace(/'/g, "''")}'){Remove-Item -Recurse -Force '${tmp.replace(/'/g, "''")}'}; Expand-Archive -Path '${dest.replace(/'/g, "''")}' -DestinationPath '${tmp.replace(/'/g, "''")}' -Force; $exe = Get-ChildItem '${tmp.replace(/'/g, "''")}' -Recurse -Filter MatirqHub.exe | Select-Object -First 1; if(-not $exe){throw 'exe not found'}; Write-Output $exe.DirectoryName`;
+      const out = await runPs(ps);
+      if (out.startsWith('ERR:') || !fs.existsSync(out)) return { ok: false, error: 'Не вдалося розпакувати оновлення: ' + out.slice(0, 300) };
+      if (!fs.existsSync(path.join(out, 'MatirqHub.exe'))) return { ok: false, error: 'Оновлення не містить MatirqHub.exe' };
+      newRoot = out;
+    } else {
+      newRoot = path.dirname(dest);
+    }
+
+    const currentExe = app.getPath('exe');
+    const appRoot = path.dirname(currentExe);
+    if (!appRoot || !fs.existsSync(appRoot)) return { ok: false, error: 'Не знайдено папку застосунку' };
+    const script = path.join(userDir(), 'matirq_update_apply.cmd');
+    fs.writeFileSync(script, [
+      '@echo off',
+      'setlocal',
+      'timeout /t 3 /nobreak >nul',
+      `set "APP=${appRoot}"`,
+      `set "NEW=${newRoot}"`,
+      'if exist "%APP%.old" rd /s /q "%APP%.old"',
+      'move /y "%APP%" "%APP%.old"',
+      'if errorlevel 1 goto :fail',
+      'xcopy /E /I /Y /H "%NEW%\\*" "%APP%\\" >nul',
+      'if errorlevel 1 goto :fail',
+      'start "" "%APP%\\MatirqHub.exe"',
+      'rd /s /q "%APP%.old" >nul 2>&1',
+      'exit /b 0',
+      ':fail',
+      'if exist "%APP%.old" (',
+      '  if exist "%APP%" rd /s /q "%APP%" >nul 2>&1',
+      '  move /y "%APP%.old" "%APP%" >nul 2>&1',
+      ')',
+      'exit /b 1'
+    ].join('\r\n'), 'utf8');
+    spawn('cmd', ['/C', 'start', '', '/min', script], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 700);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
   }
-
-  const currentExe = app.getPath('exe');
-  const appRoot = app.isPackaged ? path.dirname(currentExe) : app.getAppPath();
-  const script = path.join(userDir(), 'matirq_update_apply.cmd');
-  fs.writeFileSync(script, [
-    '@echo off',
-    'timeout /t 3 /nobreak >nul',
-    `if exist "${appRoot}.old" rd /s /q "${appRoot}.old"`,
-    `move /y "${appRoot}" "${appRoot}.old"`,
-    'if errorlevel 1 goto :fail',
-    `xcopy /E /I /Y /H "${newRoot}\\*" "${appRoot}\\" >nul`,
-    'if errorlevel 1 goto :fail',
-    `start "" "${appRoot}\\MatirqHub.exe"`,
-    `rd /s /q "${appRoot}.old" >nul 2>&1`,
-    'exit /b 0',
-    ':fail',
-    `if exist "${appRoot}.old" move /y "${appRoot}.old" "${appRoot}" >nul 2>&1`,
-    'exit /b 1'
-  ].join('\r\n'), 'utf8');
-  spawn('cmd', ['/C', 'start', '', '/min', script], { windowsHide: true, detached: true }).unref();
-  setTimeout(() => app.quit(), 500);
-  return { ok: true };
 });
 
 // ------------------------------------------------------------------ filesystem (real local operations)
