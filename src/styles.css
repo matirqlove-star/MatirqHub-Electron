@@ -356,13 +356,43 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #sidebar,#workspace,#rightPanel{z-index:1}
 
 /* PNG icons */
-.icon{width:18px;height:18px;display:inline-block;vertical-align:middle;object-fit:contain;flex:none;filter:drop-shadow(0 2px 6px rgba(0,0,0,.25))}
-.icon.sm{width:14px;height:14px}.icon.md{width:20px;height:20px}.icon.lg{width:24px;height:24px}
-.nav-item .ni{width:20px;height:20px;display:grid;place-items:center;filter:none}
-.nav-item .ni img,.tb-icon img,.btn img,.send-btn img,.rp-workdir img,.attach-chip img,.msg-actions img,.chat-head .btn img,.titlebar-actions img,.feature-icon img{width:18px;height:18px;display:block;object-fit:contain}
-.feature-icon img{width:22px;height:22px}
-.send-btn img,.tb-icon img{width:16px;height:16px}
-.btn img{width:15px;height:15px;margin-right:4px;vertical-align:-2px}
-.rp-workdir img,.attach-chip img{width:14px;height:14px}
-.cmdk-ic img{width:16px;height:16px;display:block}
-.pulse-card .k img,.section-title img{width:14px;height:14px;vertical-align:-2px}
+.icon{width:16px;height:16px;display:inline-block;vertical-align:middle;object-fit:contain;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.22));transition:transform .18s ease,filter .18s ease}
+.icon.sm{width:13px;height:13px}.icon.md{width:18px;height:18px}.icon.lg{width:22px;height:22px}
+.nav-item .ni{width:18px;height:18px;display:grid;place-items:center;filter:none}
+.nav-item .ni img,.tb-icon img,.btn img,.send-btn img,.rp-workdir img,.attach-chip img,.msg-actions img,.chat-head .btn img,.titlebar-actions img,.feature-icon img{width:16px;height:16px;display:block;object-fit:contain}
+.nav-item:hover .ni img,.nav-item.active .ni img{transform:scale(1.08);filter:drop-shadow(0 0 8px rgba(168,85,255,.35))}
+.feature-icon img{width:18px;height:18px}
+.send-btn img,.tb-icon img{width:14px;height:14px}
+.btn img{width:13px;height:13px;margin-right:4px;vertical-align:-2px}
+.rp-workdir img,.attach-chip img{width:12px;height:12px}
+.cmdk-ic img{width:14px;height:14px;display:block}
+.pulse-card .k img,.section-title img{width:12px;height:12px;vertical-align:-2px}
+.feature-icon{width:40px;height:40px;border-radius:12px}
+.top-icon img{width:14px;height:14px}
+
+/* UI polish + animations */
+.page-enter > *{animation:riseIn .45s cubic-bezier(.2,.8,.2,1) both}
+.page-enter > *:nth-child(2){animation-delay:.04s}.page-enter > *:nth-child(3){animation-delay:.08s}.page-enter > *:nth-child(4){animation-delay:.12s}.page-enter > *:nth-child(5){animation-delay:.16s}
+@keyframes riseIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes softFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 0 rgba(168,85,255,0)}50%{box-shadow:0 0 24px rgba(168,85,255,.18)}}
+.hero{transition:transform .35s ease,box-shadow .35s ease}
+.hero:hover{transform:translateY(-2px);box-shadow:0 28px 70px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.16)}
+.feature-card,.popular-card,.project-row,.pulse-card,.rp-session{will-change:transform}
+.feature-card:hover .feature-icon{transform:translateY(-2px) scale(1.04);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 24px rgba(168,85,255,.22)}
+.feature-icon{transition:transform .25s ease,box-shadow .25s ease}
+.nav-item{overflow:hidden}
+.nav-item::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent,rgba(255,255,255,.08),transparent);transform:translateX(-120%);transition:transform .55s ease}
+.nav-item:hover::after{transform:translateX(120%)}
+.btn,.send-btn,.cta,.rp-new,.new-chat{position:relative;overflow:hidden}
+.btn::after,.send-btn::after,.cta::after,.rp-new::after,.new-chat::after{content:"";position:absolute;top:-50%;left:-30%;width:40%;height:200%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);transform:rotate(18deg) translateX(-220%);transition:transform .6s ease}
+.btn:hover::after,.send-btn:hover::after,.cta:hover::after,.rp-new:hover::after,.new-chat:hover::after{transform:rotate(18deg) translateX(420%)}
+.msg{transition:transform .2s ease,box-shadow .2s ease}
+.msg:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 28px rgba(0,0,0,.14)}
+#sidebar,#rightPanel,#titlebar,.composer,.chat-composer textarea,.global-search,.modal,.toast,.cmdk{transition:background .25s ease,border-color .25s ease,box-shadow .25s ease}
+.pulse-card .v{background:linear-gradient(135deg,#fff,#d7c4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand-mark{animation:softFloat 5s ease-in-out infinite}
+.status-dot,.onlinedot{box-shadow:0 0 0 4px rgba(52,211,153,.12)}
+@media (prefers-reduced-motion: reduce){
+  .page-enter > *, .brand-mark, .nav-item::after, .btn::after, .send-btn::after, .cta::after, .rp-new::after, .new-chat::after{animation:none!important;transition:none!important}
+}
