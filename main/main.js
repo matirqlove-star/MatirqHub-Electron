@@ -71,7 +71,7 @@ ipcMain.handle('shell:open-external', async (_e, url) => shell.openExternal(url)
 ipcMain.handle('settings:get', () => readJson(settingsPath(), {
   provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
   key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
-  playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false
+  playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: ''
 }));
 ipcMain.handle('settings:set', (_e, s) => writeJson(settingsPath(), s));
 
@@ -195,15 +195,19 @@ function lineSink(onLine) {
 ipcMain.handle('chat:run', async (_e, payload) => {
   if (chatChild) chatChild.kill();
   const { text, history = [], settings = {}, imagePath = '' } = payload;
+  const workDir = String(settings.workDir || '').trim();
+  const validWorkDir = workDir && fs.existsSync(workDir) && fs.statSync(workDir).isDirectory() ? workDir : '';
   const prompt = [
+    validWorkDir ? `Working directory: ${validWorkDir}` : '',
     ...history.slice(-8).map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${String(m.text).slice(0, 1200)}`),
     `User: ${text}`,
     'Assistant:'
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 
   if (settings.useOpencode && opencodeExe()) {
     sendStatus('🤔 Підключаюсь до OpenCode...');
     sendActivity({ icon: '🤔', label: 'Підключаюсь до моделі...', raw: settings.opencodeModel || '' });
+    if (validWorkDir) sendActivity({ icon: '📁', label: `Працюю в папці: ${path.basename(validWorkDir)}`, raw: validWorkDir });
     if (imagePath) sendActivity({ icon: '🖼', label: 'Переглядаю зображення...', raw: imagePath });
     const runOnce = (args) => new Promise((resolve) => {
       const c = spawn(opencodeExe(), args, {
@@ -244,12 +248,13 @@ ipcMain.handle('chat:run', async (_e, payload) => {
 
     const base = ['run', '--model', settings.opencodeModel || 'opencode/hy4-flash-free'];
     if (imagePath) base.push('--file', imagePath);
-    let r = await runOnce(settings.agent ? [...base, '--agent', settings.agent, prompt] : [...base, prompt]);
+    const msgArgs = validWorkDir ? [validWorkDir, prompt] : [prompt];
+    let r = await runOnce(settings.agent ? [...base, '--agent', settings.agent, ...msgArgs] : [...base, ...msgArgs]);
     // Agent config can be missing in a portable build — retry without --agent.
     if ((r.err + r.out).toLowerCase().includes('agent not found') && settings.agent) {
       sendStatus('⚙ Повторний запуск без агента...');
       sendActivity({ icon: '⚙', label: 'Повторний запуск без агента...', raw: '' });
-      r = await runOnce([...base, prompt]);
+      r = await runOnce([...base, ...msgArgs]);
     }
     const text = (r.out + (r.err && !r.out ? '\n' + r.err : '')).replace(/\x1b\[[0-9;]*m/g, '').trim();
     sendStatus(r.code === 0 ? '✓ Завершено' : '⚠️ Помилка', { done: true, ok: r.code === 0 });
@@ -260,11 +265,15 @@ ipcMain.handle('chat:run', async (_e, payload) => {
   // OpenAI-compatible HTTP provider
   sendStatus('🤔 Думаю...');
   sendActivity({ icon: '🤔', label: 'Підключаюсь до моделі...', raw: settings.model || '' });
+  if (validWorkDir) sendActivity({ icon: '📁', label: `Працюю в папці: ${path.basename(validWorkDir)}`, raw: validWorkDir });
   const endpoint = String(settings.endpoint || '').trim().replace(/\/$/, '');
   const url = endpoint.endsWith('/chat/completions') ? endpoint : `${endpoint}/chat/completions`;
+  const httpMessages = [];
+  if (validWorkDir) httpMessages.push({ role: 'system', content: `Working directory: ${validWorkDir}. Use this folder as the project workspace.` });
+  httpMessages.push(...history.slice(-10).map(m => ({ role: m.role, content: m.text })), { role: 'user', content: text });
   const body = JSON.stringify({
     model: settings.model,
-    messages: [...history.slice(-10).map(m => ({ role: m.role, content: m.text })), { role: 'user', content: text }],
+    messages: httpMessages,
     stream: true
   });
   return await new Promise((resolve) => {
