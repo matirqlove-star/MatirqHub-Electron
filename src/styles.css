@@ -245,6 +245,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .modal input{width:100%;background:#0d1020;border:1px solid var(--border);border-radius:9px;padding:10px;outline:none}
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 
+/* Live agent activity */
+.chat-head .status.done{color:#64e0b2}
+.activity-card{margin:0 0 4px auto;max-width:78%;border:1px solid rgba(113,56,255,.55);border-radius:13px;
+  background:linear-gradient(135deg,rgba(113,56,255,.16),rgba(18,20,38,.9));padding:11px 13px;
+  box-shadow:0 10px 26px rgba(113,56,255,.14);animation:msgIn .2s ease-out}
+.activity-head{display:flex;align-items:center;gap:8px;font-size:12px;color:#ddd5ff}
+.activity-pulse{width:8px;height:8px;border-radius:50%;background:var(--neon);box-shadow:0 0 0 0 rgba(146,46,255,.6);animation:actPulse 1.3s infinite}
+@keyframes actPulse{70%{box-shadow:0 0 0 8px rgba(146,46,255,0)}100%{box-shadow:0 0 0 0 rgba(146,46,255,0)}}
+.activity-card.done .activity-pulse{background:var(--green);animation:none}
+.activity-steps{margin-top:8px;display:flex;flex-direction:column;gap:4px;max-height:130px;overflow:auto}
+.activity-row{display:flex;align-items:center;gap:8px;font-size:10.5px;color:#a9adcb;white-space:nowrap}
+.activity-card .activity-row .act-icon{width:16px;text-align:center}
+.activity-card .activity-row .act-label{overflow:hidden;text-overflow:ellipsis}
+.act-time{margin-left:auto;color:#666a8a;font-size:9.5px}
+.activity-trace{margin-top:10px;border-top:1px solid rgba(255,255,255,.07);padding-top:8px;display:flex;flex-direction:column;gap:3px}
+.activity-trace .activity-row{font-size:10px;color:#888ca8}
+.rp-live-status{margin-top:12px;min-height:0;font-size:11px;color:#c7b8ff;display:flex;align-items:center;gap:7px}
+.rp-live-status:not(:empty):before{content:"";width:7px;height:7px;border-radius:50%;background:var(--neon);animation:actPulse 1.3s infinite}
+
 @media(max-width:1360px){
   #shell{grid-template-columns:240px minmax(0,1fr) 340px}
   .feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
