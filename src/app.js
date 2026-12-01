@@ -481,6 +481,14 @@ function toggleTplMenu(anchorId, inputId) {
   }), 0);
 }
 
+function toggleFocusMode() {
+  const sh = document.getElementById('shell');
+  if (!sh) return;
+  const on = sh.classList.toggle('focus-mode');
+  document.querySelectorAll('.focus-btn').forEach(b => b.classList.toggle('active', on));
+  toast(on ? 'Фокус-режим увімкнено' : 'Фокус-режим вимкнено');
+}
+
 /* ------------------------------------------------------------- chat */
 function renderChatPage(c) {
   const s = activeSession();
@@ -488,6 +496,7 @@ function renderChatPage(c) {
     <div class="chat-head"><h2>${escapeHtml(s?.title || 'Чат')}</h2><span class="status ${state.statusDone ? 'done' : ''}" id="chatStatus">${escapeHtml(state.chatStatus || '')}</span>
       <button class="btn ghost" id="chatWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">${icon('folder','icon sm')} ${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Папка')}</button>
       <button class="btn ghost" id="chatStop" style="margin-left:auto" ${state.streaming ? '' : 'disabled'}>${icon('stop','icon sm')} Зупинити</button>
+      <button class="btn ghost focus-btn ${document.getElementById('shell')?.classList.contains('focus-mode') ? 'active' : ''}" id="chatFocus" title="Фокус-режим (Ctrl+Shift+F)">${icon('panel','icon sm')} Фокус</button>
       <button class="btn ghost" id="chatRegen">${icon('refresh','icon sm')} Регенерувати</button></div>
     <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
       <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
@@ -498,8 +507,9 @@ function renderChatPage(c) {
       <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
     <div class="chat-composer-wrap">
+      ${state.attachedImage ? `<div class="attach-chip" id="chatAttachChip">${icon('image','icon sm')} ${escapeHtml(state.attachedImage.split(/[\\/]/).pop())} <span title="Прибрати">✕</span></div>` : ''}
       <div class="chat-composer-bar">${modelPickerHtml('chat')}<span class="composer-hint">OpenCode модель · можна змінити під час діалогу</span><button class="tpl-btn" id="tplBtnChat" title="Шаблони промптів">${icon('sparkles','icon sm')} Шаблони</button></div>
-      <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
+      <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати, Ctrl+V — вставити зображення)"></textarea>
       <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? 'Працюю...' : icon('send','icon sm') + ' Надіслати'}</button></div>
     </div></div>`;
 
@@ -512,6 +522,8 @@ function renderChatPage(c) {
   };
   $('#chatStop', c).onclick = async () => { await api.chatStop(); finishStream({ stopped: true }); toast('Генерацію зупинено'); };
   $('#chatRegen', c).onclick = () => regenerate();
+  const focusBtn = $('#chatFocus', c);
+  if (focusBtn) focusBtn.onclick = () => toggleFocusMode();
   $('#chatWorkDir', c).onclick = async () => {
     const p = await api.pickFolder();
     if (!p) return;
@@ -522,6 +534,8 @@ function renderChatPage(c) {
   };
   const tplBtnChat = $('#tplBtnChat', c);
   if (tplBtnChat) tplBtnChat.onclick = (e) => { e.stopPropagation(); toggleTplMenu('tplBtnChat', 'chatInput'); };
+  const chatChip = $('#chatAttachChip', c);
+  if (chatChip) chatChip.onclick = () => { state.attachedImage = ''; if (state.route === 'chats') render(); };
   $$('[data-copy]', c).forEach(b => b.onclick = () => {
     const m = activeSession()?.messages[+b.dataset.copy];
     navigator.clipboard?.writeText(m?.text || '');
@@ -879,6 +893,7 @@ function paletteCommands() {
     { icon:'folder', label:'Обрати робочу папку', hint:'Дія', run: async () => { const p=await api.pickFolder(); if(p){ state.settings.workDir=p; saveSettings(); toast('Робочу папку обрано'); render(); } } },
     { icon:'update', label:'Перевірити оновлення', hint:'Дія', run: () => { go('settings'); setTimeout(checkUpdate, 50); } },
     { icon:'sparkles', label:'Перемкнути Reduce Motion', hint:'Дія', run: () => { state.settings.reduceMotion=!state.settings.reduceMotion; saveSettings(); document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion); toast(state.settings.reduceMotion?'Анімації зменшено':'Анімації увімкнено'); } },
+    { icon:'panel', label:'Фокус-режим (Zen)', hint:'Дія', run: () => toggleFocusMode() },
   ];
   const sessions = state.sessions.slice(0,6).map(s => ({ icon:'chat', label:`Чат: ${s.title}`, hint:'Сесія', run: () => { state.activeSessionId=s.id; persistSessions(); go('chats'); } }));
   return [...actions, ...nav, ...sessions];
@@ -915,6 +930,23 @@ async function refreshSystemHud() {
   } catch {}
 }
 
+async function handlePasteImage(e) {
+  try {
+    const items = Array.from(e.clipboardData?.items || []);
+    const img = items.find(it => it.type && it.type.startsWith('image/'));
+    if (!img) return;
+    const file = img.getAsFile?.();
+    if (!file) return;
+    e.preventDefault();
+    const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || '')); r.onerror = rej; r.readAsDataURL(file); });
+    const saved = await api.saveClipboardImage({ dataUrl });
+    if (!saved?.ok) return toast('Не вдалося вставити зображення: ' + (saved?.error || ''));
+    state.attachedImage = saved.path;
+    toast('Зображення вставлено з буфера');
+    if (state.route === 'chats') render(); else renderRightPanel();
+  } catch (err) { console.warn('paste image failed', err); }
+}
+
 /* ------------------------------------------------------------- boot */
 async function boot() {
   state.settings = await api.getSettings();
@@ -936,8 +968,10 @@ async function boot() {
   $('#globalSearch').addEventListener('click', () => { openPalette(); $('#globalSearch').blur(); });
   $('#cmdkInput').addEventListener('input', () => { palette.idx=0; renderPalette(); });
   $('#cmdkOverlay').addEventListener('click', e => { if (e.target.id === 'cmdkOverlay') closePalette(); });
+  document.addEventListener('paste', handlePasteImage);
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.open ? closePalette() : openPalette(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFocusMode(); return; }
     if (!palette.open) return;
     if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
     if (e.key === 'ArrowDown') { e.preventDefault(); palette.idx = Math.min(palette.items.length-1, palette.idx+1); renderPalette(); }
