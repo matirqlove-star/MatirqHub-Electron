@@ -53,6 +53,11 @@ contextBridge.exposeInMainWorld('matirq', {
     return () => ipcRenderer.removeListener('update:progress', fn);
   },
 
+  // diagnostics
+  diagGetLogs: () => ipcRenderer.invoke('diag:getLogs'),
+  diagCapture: () => ipcRenderer.invoke('diag:capture'),
+  diagSend: (payload) => ipcRenderer.invoke('diag:send', payload),
+
   // filesystem helpers for game tools
   scanFolder: (p) => ipcRenderer.invoke('fs:scan-folder', p),
   makeProject: (payload) => ipcRenderer.invoke('fs:make-project', payload),
