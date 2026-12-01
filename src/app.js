@@ -32,6 +32,9 @@ const uid = () => 's_' + Date.now().toString(36) + Math.random().toString(36).sl
 const nowTime = () => new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
 const fmtSize = (b) => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : b > 1e3 ? (b / 1e3).toFixed(0) + ' KB' : b + ' B';
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (name, cls = 'icon') => `<img class="${cls}" src="assets/icons/${name}.png" alt="">`;
+const ICON_MAP = { '🤔':'bot','🔍':'search','📖':'projects','⚙️':'settings','▶️':'send','🖼':'image','📁':'folder','✓':'check','⚠️':'warn','⏹':'stop','🧠':'brain','✨':'sparkles','🚀':'rocket','💬':'chat','🎮':'game' };
+const iconHtml = (v) => { const n = ICON_MAP[v] || v; return /^[a-z0-9-]+$/.test(n) ? icon(n, 'icon sm') : escapeHtml(v || '•'); };
 
 function markdown(src) {
   let s = escapeHtml(src);
@@ -49,7 +52,7 @@ function markdown(src) {
 }
 
 function activityRow(a) {
-  return `<div class="activity-row"><span class="act-icon">${escapeHtml(a.icon || '•')}</span><span class="act-label">${escapeHtml(a.label || '')}</span><span class="act-time">${escapeHtml(a.time || '')}</span></div>`;
+  return `<div class="activity-row"><span class="act-icon">${iconHtml(a.icon || '•')}</span><span class="act-label">${escapeHtml(a.label || '')}</span><span class="act-time">${escapeHtml(a.time || '')}</span></div>`;
 }
 function updateActivityCard() {
   const label = $('#activityLabel');
@@ -173,7 +176,7 @@ function viewDashboard() {
     <button class="btn" data-update-now>Оновити</button><span style="color:#8b8fae;font-size:11px">${escapeHtml((state.update.notes || '').slice(0, 120))}</span></div></div>` : '';
   const projects = state.projects.filter(p => (p.title || '').toLowerCase().includes(state.search.toLowerCase())).slice(0, 4);
   const projectHtml = projects.length ? projects.map(p => `
-    <div class="project-row"><div class="project-cover">🎮</div><div class="p-main"><b>${escapeHtml(p.title)}</b><span>${escapeHtml((p.sourceNames || []).join(' + ') || 'Локальний проєкт')}</span></div>
+    <div class="project-row"><div class="project-cover"><img class="icon lg" src="assets/icons/game.png" alt=""></div><div class="p-main"><b>${escapeHtml(p.title)}</b><span>${escapeHtml((p.sourceNames || []).join(' + ') || 'Локальний проєкт')}</span></div>
     <span class="pill">● ${escapeHtml(p.status || 'Готово')}</span>
     <span class="p-meta">${fmtSize(p.size || 0)} • ${new Date(p.updatedAt || Date.now()).toLocaleDateString('uk-UA')}</span>
     <button class="play-btn" data-open-project="${p.id}" title="Відкрити папку">▶</button></div>`).join('')
@@ -196,10 +199,10 @@ function viewDashboard() {
   </section>
   <section class="section"><div class="section-title">Можливості</div>
     <div class="feature-grid">
-      <button class="feature-card" data-route="fusion"><div class="feature-icon">🎮</div><h3>Game Fusion</h3><p>Смешивай 2–3 ігри<br>в одну.</p></button>
-      <button class="feature-card" data-route="optimization"><div class="feature-icon">🚀</div><h3>Оптимізація</h3><p>Покращуй продуктивність<br>і зменшуй затримки.</p></button>
-      <button class="feature-card" data-route="decompiler"><div class="feature-icon">⌘</div><h3>Декомпілятор</h3><p>Вилучай доступні асети<br>та аналізуй код.</p></button>
-      <button class="feature-card" data-route="graphics"><div class="feature-icon">◆</div><h3>Улучшение графики</h3><p>Підвищуй якість графіки<br>за допомогою AI.</p></button>
+      <button class="feature-card" data-route="fusion"><div class="feature-icon"><img src="assets/icons/game.png" alt=""></div><h3>Game Fusion</h3><p>Смешивай 2–3 ігри<br>в одну.</p></button>
+      <button class="feature-card" data-route="optimization"><div class="feature-icon"><img src="assets/icons/rocket.png" alt=""></div><h3>Оптимізація</h3><p>Покращуй продуктивність<br>і зменшуй затримки.</p></button>
+      <button class="feature-card" data-route="decompiler"><div class="feature-icon"><img src="assets/icons/code.png" alt=""></div><h3>Декомпілятор</h3><p>Вилучай доступні асети<br>та аналізуй код.</p></button>
+      <button class="feature-card" data-route="graphics"><div class="feature-icon"><img src="assets/icons/graphics.png" alt=""></div><h3>Улучшение графики</h3><p>Підвищуй якість графіки<br>за допомогою AI.</p></button>
     </div>
   </section>
   <section class="section"><div class="section-title">Популярные функции</div>
@@ -226,7 +229,7 @@ function renderRightPanel() {
   const s = activeSession();
   const last = s?.messages.at(-1);
   el.innerHTML = `
-    <div class="tabs"><button class="tab active" data-tab="chats">💬 Чаты (${state.sessions.length})</button><button class="tab" data-tab="notifications">🔔 Уведомления</button></div>
+    <div class="tabs"><button class="tab active" data-tab="chats">${icon('chat','icon sm')} Чаты (${state.sessions.length})</button><button class="tab" data-tab="notifications">${icon('bell','icon sm')} Уведомления</button></div>
     <div id="rpBody"></div>`;
   const body = $('#rpBody', el);
   const renderTab = () => {
@@ -237,18 +240,18 @@ function renderRightPanel() {
       <div class="rp-sessions">${state.sessions.map(x => {
         const m = x.messages.at(-1);
         return `<div class="rp-session ${x.id === state.activeSessionId ? 'active' : ''}" data-id="${x.id}">
-          <div class="rp-avatar">${x.title.toLowerCase().includes('game') ? '🎮' : x.title.toLowerCase().includes('developer') ? '&lt;/&gt;' : 'M'}</div>
+          <div class="rp-avatar">${x.title.toLowerCase().includes('game') ? icon('game','icon sm') : x.title.toLowerCase().includes('developer') ? icon('code','icon sm') : icon('bot','icon sm')}</div>
           <div class="b"><b>${escapeHtml(x.title)}</b><span>${escapeHtml(m ? m.text.slice(0, 30) : 'Порожній чат')}</span></div>
           <span class="rp-time">${m?.time || ''}</span></div>`;
       }).join('')}</div>
       <div class="rp-welcome"><div class="who">MatirqGPT</div><b>Привіт! 👋</b><p>Я твій AI-помічник у MatirqHub.<br>Чим можу допомогти?</p></div>
       <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-q="Оптимізуй гру">Оптимізувати</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
-      <div class="rp-workdir" id="rpWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">📁 <span>${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Обрати робочу папку')}</span></div>
-      <div class="rp-live-status ${state.statusDone ? 'done' : ''}" id="rpStatus">${(state.streaming || state.chatStatus) ? escapeHtml(state.chatStatus || '🤔 Думаю...') : ''}</div>
-      ${state.attachedImage ? `<div class="attach-chip" id="attachChip">🖼 ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
-      <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">📎</button>
-        <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">➤</button></div>
-        <div class="composer-tools"><span title="Emoji">☺</span><span title="Зображення">🖼</span><span title="Код">&lt;/&gt;</span><span>···</span></div></div>`;
+      <div class="rp-workdir" id="rpWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">${icon('folder','icon sm')} <span>${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Обрати робочу папку')}</span></div>
+      <div class="rp-live-status ${state.statusDone ? 'done' : ''}" id="rpStatus">${(state.streaming || state.chatStatus) ? escapeHtml(state.chatStatus || 'Думаю...') : ''}</div>
+      ${state.attachedImage ? `<div class="attach-chip" id="attachChip">${icon('image','icon sm')} ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
+      <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">${icon('attach','icon sm')}</button>
+        <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">${icon('send','icon sm')}</button></div>
+        <div class="composer-tools"><span title="Зображення">${icon('image','icon sm')}</span><span title="Код">${icon('code','icon sm')}</span></div></div>`;
       $('#rpNew', body).onclick = createChat;
       const chip = $('#attachChip', body);
       if (chip) chip.onclick = () => { state.attachedImage = ''; renderRightPanel(); };
@@ -270,7 +273,7 @@ function renderRightPanel() {
       $('#rpInput', body).onkeydown = e => { if (e.key === 'Enter') $('#rpSend', body).click(); };
       $('#rpAttach', body).onclick = async () => {
         const p = await api.pickFile();
-        if (p) { state.attachedImage = p; toast('🖼 Зображення прикріплено: ' + p.split('\\').pop()); renderRightPanel(); }
+        if (p) { state.attachedImage = p; toast('Зображення прикріплено: ' + p.split('\\').pop()); renderRightPanel(); }
       };
     }
   };
@@ -294,9 +297,9 @@ function renderChatPage(c) {
   const s = activeSession();
   c.innerHTML = `<div class="chat-page">
     <div class="chat-head"><h2>${escapeHtml(s?.title || 'Чат')}</h2><span class="status ${state.statusDone ? 'done' : ''}" id="chatStatus">${escapeHtml(state.chatStatus || '')}</span>
-      <button class="btn ghost" id="chatWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">📁 ${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Папка')}</button>
-      <button class="btn ghost" id="chatStop" style="margin-left:auto" ${state.streaming ? '' : 'disabled'}>⏹ Зупинити</button>
-      <button class="btn ghost" id="chatRegen">↻ Регенерувати</button></div>
+      <button class="btn ghost" id="chatWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">${icon('folder','icon sm')} ${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Папка')}</button>
+      <button class="btn ghost" id="chatStop" style="margin-left:auto" ${state.streaming ? '' : 'disabled'}>${icon('stop','icon sm')} Зупинити</button>
+      <button class="btn ghost" id="chatRegen">${icon('refresh','icon sm')} Регенерувати</button></div>
     <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
       <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
       <div class="md">${markdown(m.text)}</div>
@@ -306,7 +309,7 @@ function renderChatPage(c) {
       <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
     <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
-      <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? '⏳ Працюю...' : '➤ Надіслати'}</button></div></div>`;
+      <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? 'Працюю...' : icon('send','icon sm') + ' Надіслати'}</button></div></div>`;
 
   $('#chatSend', c).onclick = () => {
     const v = $('#chatInput', c).value.trim(); if (!v) return;
@@ -352,11 +355,11 @@ function finishStream(result) {
   const ok = stopped ? true : (!result || result.ok !== false);
   state.streaming = false;
   state.statusDone = true;
-  state.chatStatus = stopped ? '⏹ Зупинено' : (ok ? '✓ Готово' : '⚠️ Помилка');
+  state.chatStatus = stopped ? 'Зупинено' : (ok ? 'Готово' : 'Помилка');
   const s = activeSession();
   let text = state.streamText.trim();
   if (!text && result && result.ok === false && result.text) {
-    text = '⚠️ ' + result.text.replace(/\x1b\[[0-9;]*m/g, '').trim();
+    text = 'Помилка: ' + result.text.replace(/\x1b\[[0-9;]*m/g, '').trim();
   }
   if (s && text) {
     s.messages.push({ role: 'assistant', text, time: nowTime(), activities });
@@ -375,7 +378,7 @@ async function sendMessage(text) {
   }
   s.messages.push({ role: 'user', text: text.trim(), time: nowTime() });
   s.updated = Date.now(); persistSessions();
-  state.streaming = true; state.streamText = ''; state.chatStatus = '🤔 Думаю...';
+  state.streaming = true; state.streamText = ''; state.chatStatus = 'Думаю...';
   state.activityLog = []; state.statusDone = false;
   if (state.route === 'chats') render(); else renderSidebarSessions();
 
@@ -392,7 +395,7 @@ function viewFusion() {
   <div class="panel-grid">
     <div class="panel"><h3>Вихідні ігри</h3><div id="fusionSources">${src.length ? src.map((x, i) => `<div class="kv"><span>${i + 1}. ${escapeHtml(x.name)}</span><span>${fmtSize(x.totalBytes || 0)} · ${(x.assets || []).length} ассетів</span></div>`).join('') : `<div class="empty-state">Додайте локальну папку з грою</div>`}</div>
       <div style="margin-top:14px"><h3>Компоненти для змішування</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${state.fusion.components.map(c => `<button class="chip on" data-comp="${c}">${c}</button>`).join('')}</div></div>
-      <div style="margin-top:18px"><button class="btn" id="makeBlueprint" ${src.length ? '' : 'disabled'}>🧠 Створити blueprint</button>
+      <div style="margin-top:18px"><button class="btn" id="makeBlueprint" ${src.length ? '' : 'disabled'}>${icon('brain','icon sm')} Створити blueprint</button>
       <button class="btn ghost" id="createProject" ${state.fusion.blueprint ? '' : 'disabled'}>📦 Створити проєкт</button></div></div>
     <div class="panel"><h3>Blueprint / план</h3><div class="log" id="fusionLog">${escapeHtml(state.fusion.blueprint || 'Поки порожньо. Додайте ігри та натисніть «Створити blueprint».')}</div></div>
   </div>`;
@@ -446,7 +449,7 @@ function viewLab(kind) {
   const [title, sub] = LAB_TITLES[kind];
   const s = state.lab.scan;
   const kinds = s ? Object.entries(s.kinds).sort((a, b) => b[1] - a[1]).slice(0, 10) : [];
-  return `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div><button class="btn" id="pickFolder">📁 Обрати папку</button></div>
+  return `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div><button class="btn" id="pickFolder">${icon('folder','icon sm')} Обрати папку</button></div>
   <div class="panel-grid">
     <div class="panel"><h3>Аналіз</h3>${s ? `
       <div class="kv"><span>Папка</span><span>${escapeHtml(s.name)}</span></div>
@@ -622,16 +625,16 @@ function doUpdate() {
 const palette = { open: false, idx: 0, items: [] };
 function paletteCommands() {
   const nav = [
-    ['dashboard','Головна','🏠'],['chats','Чати','💬'],['fusion','Game Fusion','🧬'],['decompiler','Декомпілятор','🧩'],
-    ['optimization','Оптимізація','⚡'],['reduce','Стиснення','🗜'],['graphics','Графіка','◆'],['projects','Проєкти','📁'],['profile','Профіль','👤'],['settings','Налаштування','⚙']
-  ].map(([route,label,icon]) => ({ icon, label:`Перейти: ${label}`, hint:'Сторінка', run: () => go(route) }));
+    ['dashboard','Головна','home'],['chats','Чати','chat'],['fusion','Game Fusion','fusion'],['decompiler','Декомпілятор','decompiler'],
+    ['optimization','Оптимізація','optimization'],['reduce','Стиснення','reduce'],['graphics','Графіка','graphics'],['projects','Проєкти','projects'],['profile','Профіль','profile'],['settings','Налаштування','settings']
+  ].map(([route,label,ic]) => ({ icon:ic, label:`Перейти: ${label}`, hint:'Сторінка', run: () => go(route) }));
   const actions = [
-    { icon:'✚', label:'Новий чат', hint:'Дія', run: () => createChat() },
-    { icon:'📁', label:'Обрати робочу папку', hint:'Дія', run: async () => { const p=await api.pickFolder(); if(p){ state.settings.workDir=p; saveSettings(); toast('Робочу папку обрано'); render(); } } },
-    { icon:'🔄', label:'Перевірити оновлення', hint:'Дія', run: () => { go('settings'); setTimeout(checkUpdate, 50); } },
-    { icon:'✨', label:'Перемкнути Reduce Motion', hint:'Дія', run: () => { state.settings.reduceMotion=!state.settings.reduceMotion; saveSettings(); document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion); toast(state.settings.reduceMotion?'Анімації зменшено':'Анімації увімкнено'); } },
+    { icon:'new-chat', label:'Новий чат', hint:'Дія', run: () => createChat() },
+    { icon:'folder', label:'Обрати робочу папку', hint:'Дія', run: async () => { const p=await api.pickFolder(); if(p){ state.settings.workDir=p; saveSettings(); toast('Робочу папку обрано'); render(); } } },
+    { icon:'update', label:'Перевірити оновлення', hint:'Дія', run: () => { go('settings'); setTimeout(checkUpdate, 50); } },
+    { icon:'sparkles', label:'Перемкнути Reduce Motion', hint:'Дія', run: () => { state.settings.reduceMotion=!state.settings.reduceMotion; saveSettings(); document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion); toast(state.settings.reduceMotion?'Анімації зменшено':'Анімації увімкнено'); } },
   ];
-  const sessions = state.sessions.slice(0,6).map(s => ({ icon:'💬', label:`Чат: ${s.title}`, hint:'Сесія', run: () => { state.activeSessionId=s.id; persistSessions(); go('chats'); } }));
+  const sessions = state.sessions.slice(0,6).map(s => ({ icon:'chat', label:`Чат: ${s.title}`, hint:'Сесія', run: () => { state.activeSessionId=s.id; persistSessions(); go('chats'); } }));
   return [...actions, ...nav, ...sessions];
 }
 function renderPalette() {
@@ -639,7 +642,7 @@ function renderPalette() {
   const q = ($('#cmdkInput')?.value || '').toLowerCase().trim();
   palette.items = paletteCommands().filter(i => !q || i.label.toLowerCase().includes(q) || i.hint.toLowerCase().includes(q)).slice(0, 12);
   palette.idx = Math.min(palette.idx, Math.max(0, palette.items.length - 1));
-  list.innerHTML = palette.items.length ? palette.items.map((it, i) => `<div class="cmdk-item ${i===palette.idx?'active':''}" data-i="${i}"><span>${it.icon}</span><span>${escapeHtml(it.label)}</span><span class="k">${escapeHtml(it.hint)}</span></div>`).join('') : `<div class="cmdk-empty">Нічого не знайдено</div>`;
+  list.innerHTML = palette.items.length ? palette.items.map((it, i) => `<div class="cmdk-item ${i===palette.idx?'active':''}" data-i="${i}"><span class="cmdk-ic">${iconHtml(it.icon)}</span><span>${escapeHtml(it.label)}</span><span class="k">${escapeHtml(it.hint)}</span></div>`).join('') : `<div class="cmdk-empty">Нічого не знайдено</div>`;
   $$('.cmdk-item', list).forEach(el => el.onclick = () => runPalette(+el.dataset.i));
 }
 function openPalette() { palette.open=true; palette.idx=0; $('#cmdkOverlay').classList.add('open'); const inp=$('#cmdkInput'); inp.value=''; renderPalette(); setTimeout(()=>inp.focus(),0); }
