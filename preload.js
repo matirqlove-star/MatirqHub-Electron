@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('matirq', {
   diagGetLogs: () => ipcRenderer.invoke('diag:getLogs'),
   diagCapture: () => ipcRenderer.invoke('diag:capture'),
   diagSend: (payload) => ipcRenderer.invoke('diag:send', payload),
+  systemStats: () => ipcRenderer.invoke('system:stats'),
 
   // filesystem helpers for game tools
   scanFolder: (p) => ipcRenderer.invoke('fs:scan-folder', p),
