@@ -381,16 +381,16 @@ ipcMain.handle('diag:getLogs', () => ({ ok: true, logs: APP_LOG.slice(-200) }));
 ipcMain.handle('diag:capture', async () => {
   try {
     if (!win) return { ok: false, error: 'No window' };
-    let img;
-    try { img = await win.webContents.capturePage(); }
-    catch (e) {
-      await new Promise(r => setTimeout(r,400));
-      img = await win.webContents.capturePage();
-    }
-    const size = img.getSize();
-    const shot = (size.width > 1280 ? img.resize({ width: 1280 }) : img).toJPEG(70);
-    return { ok: true, screenshot: shot.toString('base64'), w: size.width, h: size.height, bytes: shot.length };
-  } catch (e) { pushLog('warn','diag-capture-fail', e.message); return { ok: false, error: e.message }; }
+    const snap = async () => {
+      const img = await win.webContents.capturePage();
+      const size = img.getSize();
+      const shot = (size.width > 1280 ? img.resize({ width: 1280 }) : img).toJPEG(70);
+      return { shot, size };
+    };
+    let { shot, size } = await snap().catch(async () => { await new Promise(r => setTimeout(r, 400)); return snap(); });
+    if (!shot || !shot.length) { await new Promise(r => setTimeout(r, 400)); ({ shot, size } = await snap()); }
+    return { ok: true, screenshot: shot.toString('base64') };
+  } catch (e) { pushLog('warn', 'diag-capture-fail', e.message); return { ok: false, error: e.message }; }
 });
 ipcMain.handle('diag:send', async (_e, payload = {}) => {
   try {
