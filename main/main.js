@@ -10,6 +10,9 @@ const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
 let chatChild = null;
+let chatRunId = 0;
+let activeChatRunId = 0;
+let chatReq = null;
 
 const userDir = () => app.getPath('userData');
 const settingsPath = () => path.join(userDir(), 'settings.json');
@@ -136,16 +139,17 @@ ipcMain.handle('opencode:install', async () => {
 function stripAnsi(s) {
   return String(s).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
 }
-function sendStatus(text, extra = {}) {
-  if (win) win.webContents.send('chat:status', { text, ...extra });
+function sendStatus(text, extra = {}, runId = activeChatRunId) {
+  if (runId !== chatRunId || !win) return;
+  win.webContents.send('chat:status', { text, ...extra });
 }
-function sendActivity(a) {
-  if (!a || !win) return;
+function sendActivity(a, runId = activeChatRunId) {
+  if (runId !== chatRunId || !a || !win) return;
   const item = { icon: a.icon, label: a.label, raw: stripAnsi(a.raw || '').trim(), time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) };
   win.webContents.send('chat:activity', item);
 }
-function sendChunk(text) { if (win) win.webContents.send('chat:chunk', { text }); }
-function sendDone(payload) { if (win) win.webContents.send('chat:done', payload); }
+function sendChunk(text, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:chunk', { text }); }
+function sendDone(payload, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:done', payload); }
 
 // Classify OpenCode CLI progress lines into human-readable actions.
 const ACTIVITY_RULES = [
@@ -193,7 +197,9 @@ function lineSink(onLine) {
 }
 
 ipcMain.handle('chat:run', async (_e, payload) => {
-  if (chatChild) chatChild.kill();
+  if (chatChild) { try { chatChild.kill(); } catch {} chatChild = null; }
+  const runId = ++chatRunId;
+  activeChatRunId = runId;
   const { text, history = [], settings = {}, imagePath = '' } = payload;
   const workDir = String(settings.workDir || '').trim();
   const validWorkDir = workDir && fs.existsSync(workDir) && fs.statSync(workDir).isDirectory() ? workDir : '';
@@ -242,8 +248,8 @@ ipcMain.handle('chat:run', async (_e, payload) => {
         err += s;
         errLines(s);
       });
-      c.on('close', code => { chatChild = null; resolve({ code, out, err }); });
-      c.on('error', e => { chatChild = null; resolve({ code: -1, out: '', err: e.message }); });
+      c.on('close', code => { if (chatChild === c) chatChild = null; resolve({ code, out, err }); });
+      c.on('error', e => { if (chatChild === c) chatChild = null; resolve({ code: -1, out: '', err: e.message }); });
     });
 
     const base = ['run', '--model', settings.opencodeModel || 'opencode/hy4-flash-free'];
@@ -257,16 +263,29 @@ ipcMain.handle('chat:run', async (_e, payload) => {
       r = await runOnce([...base, ...msgArgs]);
     }
     const text = (r.out + (r.err && !r.out ? '\n' + r.err : '')).replace(/\x1b\[[0-9;]*m/g, '').trim();
+    if (runId !== chatRunId) return { started: false, stale: true };
     sendStatus(r.code === 0 ? '✓ Завершено' : '⚠️ Помилка', { done: true, ok: r.code === 0 });
     sendDone({ ok: r.code === 0, text, code: r.code });
     return { started: true };
   }
 
   // OpenAI-compatible HTTP provider
+  if (settings.useOpencode && !opencodeExe()) {
+    const msg = 'OpenCode CLI не знайдено. Встанови OpenCode в Налаштуваннях або вимкни OpenCode CLI.';
+    sendStatus('⚠️ Помилка', { done: true, ok: false });
+    sendDone({ ok: false, text: msg, code: -1 });
+    return { started: false, error: msg };
+  }
+  const endpoint = String(settings.endpoint || '').trim().replace(/\/$/, '');
+  if (!endpoint) {
+    const msg = 'Не вказано HTTP endpoint. Вкажи endpoint у Налаштуваннях або увімкни OpenCode CLI.';
+    sendStatus('⚠️ Помилка', { done: true, ok: false });
+    sendDone({ ok: false, text: msg, code: -1 });
+    return { started: false, error: msg };
+  }
   sendStatus('🤔 Думаю...');
   sendActivity({ icon: '🤔', label: 'Підключаюсь до моделі...', raw: settings.model || '' });
   if (validWorkDir) sendActivity({ icon: '📁', label: `Працюю в папці: ${path.basename(validWorkDir)}`, raw: validWorkDir });
-  const endpoint = String(settings.endpoint || '').trim().replace(/\/$/, '');
   const url = endpoint.endsWith('/chat/completions') ? endpoint : `${endpoint}/chat/completions`;
   const httpMessages = [];
   if (validWorkDir) httpMessages.push({ role: 'system', content: `Working directory: ${validWorkDir}. Use this folder as the project workspace.` });
@@ -310,6 +329,8 @@ ipcMain.handle('chat:run', async (_e, payload) => {
         }
       });
       res.on('end', () => {
+        if (chatReq === req) chatReq = null;
+        if (runId !== chatRunId) return resolve({ started: false, stale: true });
         const ok = res.statusCode < 400;
         sendStatus(ok ? '✓ Завершено' : '⚠️ Помилка', { done: true, ok });
         sendDone({ ok, code: res.statusCode });
@@ -317,16 +338,21 @@ ipcMain.handle('chat:run', async (_e, payload) => {
       });
     });
     req.on('error', e => {
+      if (chatReq === req) chatReq = null;
+      if (runId !== chatRunId) return resolve({ started: false, stale: true });
       sendStatus('⚠️ Помилка', { done: true, ok: false });
       sendDone({ ok: false, text: e.message });
       resolve({ started: false, error: e.message });
     });
+    chatReq = req;
     req.write(body); req.end();
   });
 });
 ipcMain.handle('chat:stop', () => {
-  if (chatChild) { chatChild.kill(); chatChild = null; return true; }
-  return false;
+  chatRunId++;
+  if (chatChild) { try { chatChild.kill(); } catch {} chatChild = null; }
+  if (chatReq) { try { chatReq.destroy(); } catch {} chatReq = null; }
+  return true;
 });
 
 // ------------------------------------------------------------------ updates
