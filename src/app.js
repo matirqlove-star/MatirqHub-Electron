@@ -7,8 +7,7 @@ const state = {
   route: 'dashboard',
   settings: {
     provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
-    key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
-    playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: ''
+    key: '', playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: ''
   },
   sessions: [],
   activeSessionId: null,
@@ -134,6 +133,7 @@ function render() {
     case 'settings': c.innerHTML = viewSettings(); bindSettings(); break;
   }
   renderSidebarSessions();
+  c.classList.remove('page-enter'); void c.offsetWidth; c.classList.add('page-enter');
   if (state.route === 'dashboard') renderRightPanel();
 }
 
@@ -177,10 +177,18 @@ function viewDashboard() {
     <button class="play-btn" data-open-project="${p.id}" title="Відкрити папку">▶</button></div>`).join('')
     : `<div class="empty-state"><b>Ще немає проєктів</b><span>Створіть перший проєкт у Game Fusion.</span><br><br><button class="btn" data-route="fusion">Створити проєкт</button></div>`;
 
+  const workLabel = state.settings.workDir ? state.settings.workDir.split(/[\\/]/).pop() : 'Не обрано';
+  const pulse = `<section class="live-pulse page-enter">
+    <div class="pulse-card"><div class="k">Локальний час</div><div class="v" id="pulseClock">${new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})}</div><div class="s">Matirq Pulse</div></div>
+    <div class="pulse-card"><div class="k">Чати</div><div class="v">${state.sessions.length}</div><div class="s">${state.streaming ? 'AI працює' : 'Готовий'}</div></div>
+    <div class="pulse-card"><div class="k">Проєкти</div><div class="v">${state.projects.length}</div><div class="s">Локальний workspace</div></div>
+    <div class="pulse-card"><div class="k">Робоча папка</div><div class="v" style="font-size:14px;line-height:1.2;margin-top:8px">${escapeHtml(workLabel)}</div><div class="s">${state.settings.model ? escapeHtml(state.settings.model) : 'Модель не задана'}</div></div>
+  </section>`;
   return `${updateBanner}
-  <section class="hero">
+  ${pulse}
+  <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v4.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v5.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -507,28 +515,23 @@ function bindProfile() {
 /* ------------------------------------------------------------- settings */
 function viewSettings() {
   const st = state.settings;
-  return `<div class="page-head"><div><h1>Настройки</h1><p>Моделі, AI-провайдери, оновлення та інтерфейс.</p></div></div>
+  return `<div class="page-head"><div><h1>Налаштування</h1><p>AI-провайдер, робоча папка, оновлення та інтерфейс.</p></div></div>
   <div class="panel-grid">
     <div class="panel"><h3>AI / чат</h3>
-      <div class="toggle-row"><span>Використовувати OpenCode CLI</span><div class="switch ${st.useOpencode ? 'on' : ''}" id="swOpencode"></div></div>
-      <div class="field"><label>Модель OpenCode</label><input id="setOcModel" value="${escapeHtml(st.opencodeModel)}"></div>
-      <div class="field"><label>Агент</label><input id="setAgent" value="${escapeHtml(st.agent)}"></div>
-      <div class="field"><label>Робоча папка агента</label><div style="display:flex;gap:8px"><input id="setWorkDir" value="${escapeHtml(st.workDir || '')}" placeholder="Обери папку, де агент працюватиме" style="flex:1"><button class="btn ghost" id="pickWorkDir">Обрати</button></div><div style="color:#7f84a8;font-size:11px;margin-top:4px">OpenCode виконуватиме команди й читатиме файли в цій папці.</div></div>
-      <div class="field"><label>Провайдер (HTTP)</label><input id="setProvider" value="${escapeHtml(st.provider)}"></div>
-      <div class="field"><label>Endpoint</label><input id="setEndpoint" value="${escapeHtml(st.endpoint)}"></div>
+      <div class="field"><label>Провайдер</label><input id="setProvider" value="${escapeHtml(st.provider)}"></div>
+      <div class="field"><label>Endpoint (OpenAI-compatible)</label><input id="setEndpoint" value="${escapeHtml(st.endpoint)}"></div>
       <div class="field"><label>Модель</label><input id="setModel" value="${escapeHtml(st.model)}"></div>
       <div class="field"><label>API ключ</label><input id="setKey" type="password" value="${escapeHtml(st.key)}"></div>
-      <div style="display:flex;gap:8px"><button class="btn" id="saveSettings">Зберегти</button><button class="btn ghost" id="testConn">Перевірити з'єднання</button></div></div>
+      <div class="field"><label>Робоча папка</label><div style="display:flex;gap:8px"><input id="setWorkDir" value="${escapeHtml(st.workDir || '')}" placeholder="Обери папку для проєктів/контексту" style="flex:1"><button class="btn ghost" id="pickWorkDir">Обрати</button></div></div>
+      <div style="display:flex;gap:8px"><button class="btn" id="saveSettings">Зберегти</button><button class="btn ghost" id="testConn">Порада</button></div></div>
     <div class="panel"><h3>Оновлення та інтерфейс</h3>
       <div class="field"><label>GitHub репозиторій оновлень</label><input id="setRepo" value="${escapeHtml(st.updateRepo)}"></div>
       <button class="btn" id="checkUpdate">Перевірити оновлення</button><div id="updText" style="color:#9296b5;font-size:12px;margin-top:8px"></div>
       <div class="toggle-row" style="margin-top:16px"><span>Зменшити анімації (Reduce Motion)</span><div class="switch ${st.reduceMotion ? 'on' : ''}" id="swMotion"></div></div>
-      <div style="margin-top:16px"><button class="btn ghost" id="installOc">Встановити OpenCode</button></div>
       <div class="log" id="setLog" style="margin-top:12px"></div></div>
   </div>`;
 }
 function bindSettings() {
-  $('#swOpencode').onclick = e => { state.settings.useOpencode = !state.settings.useOpencode; e.currentTarget.classList.toggle('on', state.settings.useOpencode); saveSettings(); };
   $('#swMotion').onclick = e => {
     state.settings.reduceMotion = !state.settings.reduceMotion;
     e.currentTarget.classList.toggle('on', state.settings.reduceMotion);
@@ -537,25 +540,19 @@ function bindSettings() {
   };
   $('#saveSettings').onclick = () => {
     Object.assign(state.settings, {
-      opencodeModel: $('#setOcModel').value.trim(), agent: $('#setAgent').value.trim(),
       workDir: $('#setWorkDir').value.trim(),
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
       model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim()
     });
     saveSettings(); toast('Налаштування збережено');
   };
-  $('#testConn').onclick = () => toast(state.settings.useOpencode ? 'Використовується локальний OpenCode CLI' : 'Перевірте endpoint та ключ у чаті');
+  $('#testConn').onclick = () => toast('Вкажи OpenAI-compatible endpoint, модель і API ключ. Для OpenRouter endpoint вже заповнений.');
   $('#checkUpdate').onclick = async () => {
     $('#updText').textContent = 'Перевіряю...';
     const r = await api.updateCheck($('#setRepo').value.trim());
     state.update = r.ok ? r : null;
     $('#updText').textContent = r.ok ? (r.available ? `Доступне оновлення v${r.version}` : `Актуальна версія v${r.version}`) : r.error;
     if (r.ok && r.available) $('#tbUpdate').hidden = false;
-  };
-  $('#installOc').onclick = async () => {
-    $('#setLog').textContent = 'Завантажую OpenCode...';
-    const r = await api.opencodeInstall();
-    $('#setLog').textContent = r.ok ? `Встановлено: ${r.path}` : r.error;
   };
   $('#pickWorkDir').onclick = async () => {
     const p = await api.pickFolder();
@@ -588,6 +585,34 @@ function doUpdate() {
   });
 }
 
+/* ------------------------------------------------------------- command palette */
+const palette = { open: false, idx: 0, items: [] };
+function paletteCommands() {
+  const nav = [
+    ['dashboard','Головна','🏠'],['chats','Чати','💬'],['fusion','Game Fusion','🧬'],['decompiler','Декомпілятор','🧩'],
+    ['optimization','Оптимізація','⚡'],['reduce','Стиснення','🗜'],['graphics','Графіка','◆'],['projects','Проєкти','📁'],['profile','Профіль','👤'],['settings','Налаштування','⚙']
+  ].map(([route,label,icon]) => ({ icon, label:`Перейти: ${label}`, hint:'Сторінка', run: () => go(route) }));
+  const actions = [
+    { icon:'✚', label:'Новий чат', hint:'Дія', run: () => createChat() },
+    { icon:'📁', label:'Обрати робочу папку', hint:'Дія', run: async () => { const p=await api.pickFolder(); if(p){ state.settings.workDir=p; saveSettings(); toast('Робочу папку обрано'); render(); } } },
+    { icon:'🔄', label:'Перевірити оновлення', hint:'Дія', run: () => { go('settings'); setTimeout(checkUpdate, 50); } },
+    { icon:'✨', label:'Перемкнути Reduce Motion', hint:'Дія', run: () => { state.settings.reduceMotion=!state.settings.reduceMotion; saveSettings(); document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion); toast(state.settings.reduceMotion?'Анімації зменшено':'Анімації увімкнено'); } },
+  ];
+  const sessions = state.sessions.slice(0,6).map(s => ({ icon:'💬', label:`Чат: ${s.title}`, hint:'Сесія', run: () => { state.activeSessionId=s.id; persistSessions(); go('chats'); } }));
+  return [...actions, ...nav, ...sessions];
+}
+function renderPalette() {
+  const list = $('#cmdkList');
+  const q = ($('#cmdkInput')?.value || '').toLowerCase().trim();
+  palette.items = paletteCommands().filter(i => !q || i.label.toLowerCase().includes(q) || i.hint.toLowerCase().includes(q)).slice(0, 12);
+  palette.idx = Math.min(palette.idx, Math.max(0, palette.items.length - 1));
+  list.innerHTML = palette.items.length ? palette.items.map((it, i) => `<div class="cmdk-item ${i===palette.idx?'active':''}" data-i="${i}"><span>${it.icon}</span><span>${escapeHtml(it.label)}</span><span class="k">${escapeHtml(it.hint)}</span></div>`).join('') : `<div class="cmdk-empty">Нічого не знайдено</div>`;
+  $$('.cmdk-item', list).forEach(el => el.onclick = () => runPalette(+el.dataset.i));
+}
+function openPalette() { palette.open=true; palette.idx=0; $('#cmdkOverlay').classList.add('open'); const inp=$('#cmdkInput'); inp.value=''; renderPalette(); setTimeout(()=>inp.focus(),0); }
+function closePalette() { palette.open=false; $('#cmdkOverlay').classList.remove('open'); }
+function runPalette(i=palette.idx) { const it = palette.items[i]; if(!it) return; closePalette(); it.run(); }
+
 /* ------------------------------------------------------------- boot */
 async function boot() {
   state.settings = await api.getSettings();
@@ -605,12 +630,17 @@ async function boot() {
   $('#winMin').onclick = () => api.minimize();
   $('#winMax').onclick = () => api.maximize();
   $('#winClose').onclick = () => api.close();
-  $('#globalSearch').addEventListener('input', e => {
-    state.search = e.target.value;
-    if (state.route === 'dashboard') render();
-  });
+  $('#globalSearch').addEventListener('focus', () => { openPalette(); $('#globalSearch').blur(); });
+  $('#globalSearch').addEventListener('click', () => { openPalette(); $('#globalSearch').blur(); });
+  $('#cmdkInput').addEventListener('input', () => { palette.idx=0; renderPalette(); });
+  $('#cmdkOverlay').addEventListener('click', e => { if (e.target.id === 'cmdkOverlay') closePalette(); });
   document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#globalSearch').focus(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.open ? closePalette() : openPalette(); return; }
+    if (!palette.open) return;
+    if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); palette.idx = Math.min(palette.items.length-1, palette.idx+1); renderPalette(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); palette.idx = Math.max(0, palette.idx-1); renderPalette(); }
+    if (e.key === 'Enter') { e.preventDefault(); runPalette(); }
   });
   $$('.nav-item').forEach(b => b.onclick = () => go(b.dataset.route));
 
@@ -639,5 +669,6 @@ async function boot() {
 
   go('dashboard');
   checkUpdate();
+  setInterval(() => { const c=$('#pulseClock'); if(c) c.textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}); }, 10000);
 }
 boot();
