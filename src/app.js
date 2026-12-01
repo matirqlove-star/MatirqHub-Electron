@@ -8,7 +8,8 @@ const state = {
   settings: {
     provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
     key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
-    playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: ''
+    playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: '',
+    diagWebhook: '', diagAutoSend: false
   },
   sessions: [],
   activeSessionId: null,
@@ -534,7 +535,12 @@ function viewSettings() {
       <div class="toggle-row" style="margin-top:16px"><span>Зменшити анімації (Reduce Motion)</span><div class="switch ${st.reduceMotion ? 'on' : ''}" id="swMotion"></div></div>
       <div style="margin-top:16px"><button class="btn ghost" id="installOc">Встановити OpenCode</button></div>
       <div class="log" id="setLog" style="margin-top:12px"></div></div>
-  </div>`;
+  </div>
+  <div class="panel" style="margin-top:14px"><h3>Діагностика / Логер</h3>
+    <div class="field"><label>Webhook URL (Discord/HTTP)</label><input id="setDiagWebhook" value="${escapeHtml(st.diagWebhook || '')}" placeholder="https://discord.com/api/webhooks/... або https://..."></div>
+    <div class="toggle-row"><span>Авто-відправка звіту при помилці</span><div class="switch ${st.diagAutoSend ? 'on' : ''}" id="swDiagAuto"></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sendDiag">Надіслати звіт зараз</button><button class="btn ghost" id="viewDiag">Показати логи</button></div>
+    <div class="log" id="diagLog" style="margin-top:12px;max-height:180px;overflow:auto"></div></div>`;
 }
 function bindSettings() {
   $('#swOpencode').onclick = e => { state.settings.useOpencode = !state.settings.useOpencode; e.currentTarget.classList.toggle('on', state.settings.useOpencode); saveSettings(); };
@@ -549,7 +555,8 @@ function bindSettings() {
       opencodeModel: $('#setOcModel').value.trim(), agent: $('#setAgent').value.trim(),
       workDir: $('#setWorkDir').value.trim(),
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
-      model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim()
+      model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim(),
+      diagWebhook: $('#setDiagWebhook').value.trim()
     });
     saveSettings(); toast('Налаштування збережено');
   };
@@ -573,6 +580,20 @@ function bindSettings() {
     $('#setLog').textContent = 'Завантажую OpenCode...';
     const r = await api.opencodeInstall();
     $('#setLog').textContent = r.ok ? `Встановлено: ${r.path}` : r.error;
+  };
+  $('#swDiagAuto').onclick = e => { state.settings.diagAutoSend = !state.settings.diagAutoSend; e.currentTarget.classList.toggle('on', state.settings.diagAutoSend); saveSettings(); };
+  $('#viewDiag').onclick = async () => {
+    const r = await api.diagGetLogs();
+    $('#diagLog').textContent = r.ok ? r.logs.map(l => `[${l.t}] ${l.level} ${l.msg}${l.extra?' | '+l.extra:''}`).join('\n') : r.error;
+  };
+  $('#sendDiag').onclick = async () => {
+    const webhook = $('#setDiagWebhook').value.trim();
+    state.settings.diagWebhook = webhook; saveSettings();
+    $('#diagLog').textContent = 'Збираю скріншот і логи...';
+    const cap = await api.diagCapture();
+    const r = await api.diagSend({ webhook, screenshot: cap.ok ? cap.screenshot : null, note: 'manual' });
+    $('#diagLog').textContent = r.ok ? '✅ Звіт надіслано' : '❌ ' + r.error;
+    toast(r.ok ? 'Діагностичний звіт надіслано' : 'Помилка діагностики: ' + r.error);
   };
 }
 
@@ -677,6 +698,9 @@ async function boot() {
   api.onChatDone((d) => {
     finishStream(d);
     if (d && d.ok === false && d.text) toast('AI: ' + d.text.slice(0, 160));
+    if (d && d.ok === false && state.settings.diagAutoSend && state.settings.diagWebhook) {
+      api.diagCapture().then(cap => api.diagSend({ webhook: state.settings.diagWebhook, screenshot: cap.ok ? cap.screenshot : null, note: 'auto:chat_error' })).catch(()=>{});
+    }
   });
 
   go('dashboard');
