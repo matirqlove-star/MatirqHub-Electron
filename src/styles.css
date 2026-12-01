@@ -496,3 +496,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .tpl-ic img{width:16px;height:16px}
 .tpl-lbl{flex:1}
 .chat-composer-bar .tpl-btn{margin-left:auto}
+
+/* Focus mode */
+#shell.focus-mode{grid-template-columns:minmax(0,1fr) !important}
+#shell.focus-mode #sidebar,#shell.focus-mode #rightPanel{display:none !important}
+#shell.focus-mode #workspace{border-radius:0}
+.focus-btn.active{background:rgba(168,85,255,.20)!important;border-color:rgba(168,85,255,.35)!important;color:#fff!important}
