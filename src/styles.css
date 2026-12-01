@@ -188,9 +188,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 /* Full chat page */
 .chat-page{display:flex;flex-direction:column;height:100%;min-height:0}
-.chat-head{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.chat-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border)}
 .chat-head h2{font-size:17px}
-.chat-head .status{font-size:11px;color:#8e92b2;margin-left:10px}
+.chat-head .status{font-size:11px;color:#a78bfa;background:rgba(113,56,255,.12);padding:3px 8px;border-radius:999px;border:1px solid rgba(113,56,255,.25);min-height:24px;display:inline-flex;align-items:center}
+.chat-head .status:empty{display:none}
 .chat-scroll{flex:1;min-height:0;overflow:auto;padding:16px 4px;display:flex;flex-direction:column;gap:14px}
 .msg{max-width:82%;padding:13px 15px;border-radius:14px;border:1px solid var(--border);background:var(--card);line-height:1.6;font-size:13px;animation:msgIn .22s ease-out}
 @keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -246,7 +247,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 
 /* Live agent activity */
-.chat-head .status.done{color:#64e0b2}
+.chat-head .status.done{color:#64e0b2;background:rgba(100,224,178,.08);border-color:rgba(100,224,178,.25)}
 .activity-card{margin:0 0 4px auto;max-width:78%;border:1px solid rgba(113,56,255,.55);border-radius:13px;
   background:linear-gradient(135deg,rgba(113,56,255,.16),rgba(18,20,38,.9));padding:11px 13px;
   box-shadow:0 10px 26px rgba(113,56,255,.14);animation:msgIn .2s ease-out}
