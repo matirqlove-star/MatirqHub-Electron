@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '5.1.3';
+const APP_VERSION = '5.1.4';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -81,6 +81,21 @@ ipcMain.handle('dialog:pick-folder', async () => {
 ipcMain.handle('dialog:pick-file', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
   return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('clipboard:save-image', async (_e, payload = {}) => {
+  try {
+    const dataUrl = String(payload.dataUrl || '');
+    const m = dataUrl.match(/^data:(image\/(png|jpeg|jpg|webp|gif));base64,(.+)$/i);
+    if (!m) return { ok: false, error: 'Invalid image data' };
+    const ext = m[2].toLowerCase() === 'jpeg' ? 'jpg' : m[2].toLower();
+    const buf = Buffer.from(m[3], 'base64');
+    if (!buf.length || buf.length > 8 * 1024 * 1024) return { ok: false, error: 'Image too large' };
+    const dir = path.join(userDir(), 'clipboard-images');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `paste-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
+    fs.writeFileSync(file, buf);
+    return { ok: true, path: file };
+  } catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle('shell:open-path', async (_e, p) => shell.openPath(p));
 ipcMain.handle('shell:open-external', async (_e, url) => shell.openExternal(url));
