@@ -1,8 +1,8 @@
-# MatirqHub Electron v4.0.3
+# MatirqHub Electron v5.0.0
 
-Premium Purple UI port of MatirqHub to Electron (HTML/CSS/JS), built on top of the existing product's features.
+Premium Purple AI Gaming Platform (Electron) — sleek UI, smooth animations, local workspace tools.
 
-**Portable release:** https://github.com/matirqlove-star/MatirqHub-Electron/releases/tag/v4.0.3
+**Portable release:** https://github.com/matirqlove-star/MatirqHub-Electron/releases/tag/v5.0.0
 
 ## Run
 
@@ -25,7 +25,9 @@ Output: `app-electron/dist/*.zip`
 - 3-column dashboard: sidebar, center workspace, right AI panel (matches the provided reference).
 - Navigation: Главная, Чаты, Game Fusion, Декомпилятор, Оптимізація, Сжатие игры, Улучшение графики, Проекты, Профиль, Настройки.
 - Chats: create/switch/delete, localStorage persistence, streaming AI output, stop/regenerate, copy message/code, safe Markdown renderer.
-- AI backends: OpenCode CLI (`opencode.exe`) with streaming status, and OpenAI-compatible HTTP endpoint (including OpenRouter) with streaming SSE.
+- AI backend: OpenAI-compatible HTTP endpoint (OpenRouter / any compatible API) with streaming SSE.
+- Command Palette (`Ctrl+K`): quick navigation, actions, and chat jump.
+- Live Pulse dashboard: animated local status, session/project/workdir overview.
 - Game tools: real local folder scanning, safe workspace copy of allowed asset types, project manifests — original games are never modified or copied.
 - OTA updates via GitHub Releases with update banner and one-click apply.
 
