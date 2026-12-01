@@ -1,6 +1,8 @@
-# MatirqHub Electron v4.0.2
+# MatirqHub Electron v4.0.3
 
 Premium Purple UI port of MatirqHub to Electron (HTML/CSS/JS), built on top of the existing product's features.
+
+**Portable release:** https://github.com/matirqlove-star/MatirqHub-Electron/releases/tag/v4.0.3
 
 ## Run
 
@@ -33,10 +35,3 @@ Output: `app-electron/dist/*.zip`
 - CSP set in `src/index.html`.
 - All user text is HTML-escaped before rendering; Markdown never executes scripts.
 - API keys are stored in Electron `userData/settings.json`, not in the renderer DOM.
-
-
-## Release
-
-https://github.com/matirqlove-star/MatirqHub-Electron/releases/tag/v4.0.2
-
-Source files are in this repository (see package.json, main/, preload.js, src/, assets/).
