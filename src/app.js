@@ -23,6 +23,8 @@ const state = {
   totalTools: 0,
   expandedDiffs: {},
   activityAutoScroll: true,
+  ocModels: [],
+  ocModelsLoading: false,
   statusDone: false,
   attachedImage: '',
   update: null,
@@ -312,6 +314,60 @@ function bindDashboard() {
 }
 
 /* ------------------------------------------------------------- right AI panel */
+async function loadOcModels(force = false) {
+  if (state.ocModelsLoading) return;
+  if (state.ocModelsLoaded && !force) return;
+  state.ocModelsLoading = true;
+  try {
+    const res = await api.opencodeModels();
+    let list = [];
+    if (Array.isArray(res?.models)) list = res.models;
+    else if (Array.isArray(res)) list = res;
+    else if (typeof res?.text === 'string') list = res.text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).filter(s => !/^models?:/i.test(s));
+    state.ocModels = [...new Set(list.map(m => typeof m === 'string' ? m : (m.id || m.name || m.model || '')).filter(Boolean))];
+    if (!state.ocModels.includes(state.settings.opencodeModel)) state.ocModels.unshift(state.settings.opencodeModel);
+    state.ocModelsLoaded = true;
+  } catch { state.ocModels = [state.settings.opencodeModel].filter(Boolean); }
+  state.ocModelsLoading = false;
+}
+function modelPickerHtml(prefix) {
+  const cur = state.settings.opencodeModel || 'opencode/hy4-flash-free';
+  const short = cur.split('/').pop();
+  return `<div class="model-picker" data-mp="${prefix}">
+    <button class="model-picker-btn" id="${prefix}ModelBtn" title="${escapeHtml(cur)}"><img class="icon sm" src="assets/icons/brain.png" alt=""><span class="mp-label">${escapeHtml(short)}</span><span class="mp-caret">▾</span></button>
+    <div class="model-picker-menu" id="${prefix}ModelMenu" hidden></div>
+  </div>`;
+}
+function bindModelPicker(root, prefix) {
+  const btn = $(`#${prefix}ModelBtn`, root);
+  const menu = $(`#${prefix}ModelMenu`, root);
+  if (!btn || !menu) return;
+  const close = () => { menu.hidden = true; menu.innerHTML = ''; };
+  const renderMenu = () => {
+    const cur = state.settings.opencodeModel;
+    const items = state.ocModels.length ? state.ocModels : [cur];
+    menu.innerHTML = `<div class="mp-head">Модель OpenCode</div>` + items.map(m => `<button class="mp-item ${m===cur?'active':''}" data-model="${escapeHtml(m)}"><span>${escapeHtml(m)}</span>${m===cur?'<b>✓</b>':''}</button>`).join('') + `<div class="mp-foot">${state.ocModelsLoading?'Завантаження...':'Натисни, щоб змінити для діалогу'}</div>`;
+    $$('.mp-item', menu).forEach(b => b.onclick = () => {
+      state.settings.opencodeModel = b.dataset.model;
+      saveSettings();
+      close();
+      const label = root.querySelector(`#${prefix}ModelBtn .mp-label`);
+      if (label) label.textContent = state.settings.opencodeModel.split('/').pop();
+      btn.title = state.settings.opencodeModel;
+      toast('Модель: ' + state.settings.opencodeModel);
+    });
+  };
+  btn.onclick = async (e) => {
+    e.stopPropagation();
+    if (!menu.hidden) { close(); return; }
+    menu.hidden = false;
+    menu.innerHTML = `<div class="mp-head">Модель OpenCode</div><div class="mp-foot">Завантаження...</div>`;
+    await loadOcModels();
+    renderMenu();
+  };
+  document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close(); }, { once:false });
+}
+
 function renderRightPanel() {
   const el = $('#rightPanel');
   const s = activeSession();
@@ -339,7 +395,7 @@ function renderRightPanel() {
       ${state.attachedImage ? `<div class="attach-chip" id="attachChip">${icon('image','icon sm')} ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
       <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">${icon('attach','icon sm')}</button>
         <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">${icon('send','icon sm')}</button></div>
-        <div class="composer-tools"><span title="Зображення">${icon('image','icon sm')}</span><span title="Код">${icon('code','icon sm')}</span></div></div>`;
+        <div class="composer-tools">${modelPickerHtml('rp')}<span title="Зображення">${icon('image','icon sm')}</span><span title="Код">${icon('code','icon sm')}</span></div></div>`;
       $('#rpNew', body).onclick = createChat;
       const chip = $('#attachChip', body);
       if (chip) chip.onclick = () => { state.attachedImage = ''; renderRightPanel(); };
@@ -363,6 +419,7 @@ function renderRightPanel() {
         const p = await api.pickFile();
         if (p) { state.attachedImage = p; toast('Зображення прикріплено: ' + p.split('\\').pop()); renderRightPanel(); }
       };
+      bindModelPicker(body, 'rp');
     }
   };
   el.dataset.tab = 'chats';
@@ -396,8 +453,11 @@ function renderChatPage(c) {
       ${state.streaming ? `<div id="activityCard">${activityPanelHtml(state.agentEvents, { live: true })}</div>
       <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
-    <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
-      <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? 'Працюю...' : icon('send','icon sm') + ' Надіслати'}</button></div></div>`;
+    <div class="chat-composer-wrap">
+      <div class="chat-composer-bar">${modelPickerHtml('chat')}<span class="composer-hint">OpenCode модель · можна змінити під час діалогу</span></div>
+      <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
+      <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? 'Працюю...' : icon('send','icon sm') + ' Надіслати'}</button></div>
+    </div></div>`;
 
   $('#chatSend', c).onclick = () => {
     const v = $('#chatInput', c).value.trim(); if (!v) return;
@@ -428,6 +488,7 @@ function renderChatPage(c) {
   });
   const sc = $('#chatScroll', c); if (sc) sc.scrollTop = sc.scrollHeight;
   bindActivityInteractions(c);
+  bindModelPicker(c, 'chat');
 }
 function regenerate(index) {
   const s = activeSession(); if (!s) return;
@@ -823,6 +884,7 @@ async function boot() {
 
   go('dashboard');
   checkUpdate();
+  loadOcModels().catch(()=>{});
   setInterval(() => { const c=$('#pulseClock'); if(c) c.textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}); }, 10000);
 }
 boot();
