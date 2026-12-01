@@ -1,0 +1,548 @@
+/* MatirqHub v4 — Electron renderer. All AI/network/file operations go through preload IPC. */
+const api = window.matirq;
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+
+const state = {
+  route: 'dashboard',
+  settings: {
+    provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
+    key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
+    playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false
+  },
+  sessions: [],
+  activeSessionId: null,
+  projects: [],
+  streaming: false,
+  streamText: '',
+  chatStatus: '',
+  update: null,
+  search: '',
+  fusion: { sources: [], components: ['Assets', 'Mekanіка', 'Сюжет', 'Audio', 'UI'], blueprint: '' },
+  lab: { scan: null, profile: 'Balanced' },
+  detachChat: []
+};
+
+/* ------------------------------------------------------------- helpers */
+const uid = () => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const nowTime = () => new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+const fmtSize = (b) => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : b > 1e3 ? (b / 1e3).toFixed(0) + ' KB' : b + ' B';
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function markdown(src) {
+  let s = escapeHtml(src);
+  const fences = [];
+  s = s.replace(/```(\w*)\n([\s\S]*?)```/g, (_m, lang, code) => {
+    const i = fences.length;
+    fences.push(`<div class="code-wrap"><div class="code-head"><span>${escapeHtml(lang || 'code')}</span><button class="copy-code" data-i="${i}">Копіювати</button></div><pre><code>${code.trim()}</code></pre></div>`);
+    return `\u0000CODE${i}\u0000`;
+  });
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  s = s.replace(/\n/g, '<br>');
+  s = s.replace(/\u0000CODE(\d+)\u0000/g, (_m, i) => fences[+i]);
+  return s;
+}
+
+function toast(text) {
+  const el = document.createElement('div');
+  el.className = 'toast'; el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+function modal(title, bodyHtml, onOk) {
+  const root = $('#modalRoot');
+  root.innerHTML = `<div class="modal"><h3>${escapeHtml(title)}</h3>${bodyHtml}<div class="modal-actions"><button class="btn ghost" data-cancel>Скасувати</button><button class="btn" data-ok>ОК</button></div></div>`;
+  root.classList.add('open');
+  const close = () => { root.classList.remove('open'); root.innerHTML = ''; };
+  root.querySelector('[data-cancel]').onclick = close;
+  root.querySelector('[data-ok]').onclick = () => { const val = root.querySelector('input')?.value; close(); onOk?.(val); };
+  root.addEventListener('click', e => { if (e.target === root) close(); }, { once: true });
+}
+
+function persistSessions() { localStorage.setItem('mh_sessions', JSON.stringify(state.sessions)); renderSidebarSessions(); }
+function loadSessions() {
+  try { state.sessions = JSON.parse(localStorage.getItem('mh_sessions') || '[]'); } catch { state.sessions = []; }
+  if (!state.sessions.length) {
+    const s = newSession('MatirqGPT Chat');
+    s.messages.push({ role: 'assistant', text: 'Привіт! 👋 Я твій AI-помічник у MatirqHub. Чим можу допомогти?', time: nowTime() });
+  }
+  state.activeSessionId = state.sessions[0]?.id || null;
+}
+function newSession(title = 'Новий чат') {
+  const s = { id: uid(), title, created: Date.now(), updated: Date.now(), messages: [] };
+  state.sessions.unshift(s);
+  return s;
+}
+function activeSession() { return state.sessions.find(s => s.id === state.activeSessionId) || state.sessions[0]; }
+function saveSettings() { api.setSettings(state.settings); }
+
+/* ------------------------------------------------------------- routing */
+const ROUTES = {
+  dashboard: 'project / MatirqGPT Chat', chats: 'project / Чаты', fusion: 'project / Game Fusion',
+  decompiler: 'project / Декомпилятор', optimization: 'project / Оптимізація', reduce: 'project / Сжатие игры',
+  graphics: 'project / Улучшение графики', projects: 'project / Проекты', profile: 'project / Профиль',
+  settings: 'project / Настройки'
+};
+function go(route) {
+  state.route = route;
+  $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.route === route));
+  $('#breadcrumb').textContent = ROUTES[route] || 'project / MatirqGPT Chat';
+  $('#shell').classList.toggle('no-right', route !== 'dashboard');
+  render();
+}
+
+function render() {
+  const c = $('#content');
+  switch (state.route) {
+    case 'dashboard': c.innerHTML = viewDashboard(); bindDashboard(); break;
+    case 'chats': renderChatPage(c); break;
+    case 'fusion': c.innerHTML = viewFusion(); bindFusion(); break;
+    case 'decompiler': c.innerHTML = viewLab('decompiler'); bindLab('decompiler'); break;
+    case 'optimization': c.innerHTML = viewLab('optimization'); bindLab('optimization'); break;
+    case 'reduce': c.innerHTML = viewLab('reduce'); bindLab('reduce'); break;
+    case 'graphics': c.innerHTML = viewLab('graphics'); bindLab('graphics'); break;
+    case 'projects': c.innerHTML = viewProjects(); bindProjects(); break;
+    case 'profile': c.innerHTML = viewProfile(); bindProfile(); break;
+    case 'settings': c.innerHTML = viewSettings(); bindSettings(); break;
+  }
+  renderSidebarSessions();
+  if (state.route === 'dashboard') renderRightPanel();
+}
+
+/* ------------------------------------------------------------- sidebar */
+function renderSidebarSessions() {
+  const el = $('#sidebarSessions');
+  if (!el) return;
+  $('#sessionCount').textContent = state.sessions.length;
+  $('#chatCount').textContent = state.sessions.length;
+  el.innerHTML = state.sessions.map(s => {
+    const last = s.messages.at(-1);
+    return `<div class="session-item ${s.id === state.activeSessionId ? 'active' : ''}" data-id="${s.id}">
+      <div class="s-avatar">M</div><div class="s-body"><div class="s-title">${escapeHtml(s.title)}</div>
+      <div class="s-last">${escapeHtml(last ? last.text.slice(0, 26) : 'Порожній чат')}</div></div>
+      <button class="s-del" data-del="${s.id}" title="Видалити">×</button></div>`;
+  }).join('');
+  $$('.session-item', el).forEach(n => n.onclick = (e) => {
+    if (e.target.dataset.del) return;
+    state.activeSessionId = n.dataset.id; persistSessions();
+    if (state.route === 'chats') render(); else { go('chats'); }
+  });
+  $$('.s-del', el).forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    state.sessions = state.sessions.filter(s => s.id !== b.dataset.del);
+    if (state.activeSessionId === b.dataset.del) state.activeSessionId = state.sessions[0]?.id || null;
+    if (!state.sessions.length) { const s = newSession('MatirqGPT Chat'); state.activeSessionId = s.id; }
+    persistSessions(); render();
+  });
+}
+
+/* ------------------------------------------------------------- dashboard */
+function viewDashboard() {
+  const updateBanner = state.update?.available ? `<div class="panel" style="margin-top:14px;border-color:var(--neon)">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><b>Доступне нове оновлення v${escapeHtml(state.update.version)}</b>
+    <button class="btn" data-update-now>Оновити</button><span style="color:#8b8fae;font-size:11px">${escapeHtml((state.update.notes || '').slice(0, 120))}</span></div></div>` : '';
+  const projects = state.projects.filter(p => (p.title || '').toLowerCase().includes(state.search.toLowerCase())).slice(0, 4);
+  const projectHtml = projects.length ? projects.map(p => `
+    <div class="project-row"><div class="project-cover">🎮</div><div class="p-main"><b>${escapeHtml(p.title)}</b><span>${escapeHtml((p.sourceNames || []).join(' + ') || 'Локальний проєкт')}</span></div>
+    <span class="pill">● ${escapeHtml(p.status || 'Готово')}</span>
+    <span class="p-meta">${fmtSize(p.size || 0)} • ${new Date(p.updatedAt || Date.now()).toLocaleDateString('uk-UA')}</span>
+    <button class="play-btn" data-open-project="${p.id}" title="Відкрити папку">▶</button></div>`).join('')
+    : `<div class="empty-state"><b>Ще немає проєктів</b><span>Створіть перший проєкт у Game Fusion.</span><br><br><button class="btn" data-route="fusion">Створити проєкт</button></div>`;
+
+  return `${updateBanner}
+  <section class="hero">
+    <img class="hero-art" src="../assets/hood.svg" alt="">
+    <div class="hero-content"><h1>MatirqHub <span>v4.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
+    <button class="cta" data-start>Почати роботу →</button></div>
+  </section>
+  <section class="section"><div class="section-title">Можливості</div>
+    <div class="feature-grid">
+      <button class="feature-card" data-route="fusion"><div class="feature-icon">🎮</div><h3>Game Fusion</h3><p>Смешивай 2–3 ігри<br>в одну.</p></button>
+      <button class="feature-card" data-route="optimization"><div class="feature-icon">🚀</div><h3>Оптимізація</h3><p>Покращуй продуктивність<br>і зменшуй затримки.</p></button>
+      <button class="feature-card" data-route="decompiler"><div class="feature-icon">⌘</div><h3>Декомпілятор</h3><p>Вилучай доступні асети<br>та аналізуй код.</p></button>
+      <button class="feature-card" data-route="graphics"><div class="feature-icon">◆</div><h3>Улучшение графики</h3><p>Підвищуй якість графіки<br>за допомогою AI.</p></button>
+    </div>
+  </section>
+  <section class="section"><div class="section-title">Популярные функции</div>
+    <div class="popular-grid">
+      <button class="popular-card" data-route="fusion"><div class="pop-art world"><span class="em">🌳</span></div><div class="pop-body"><div class="t"><h3>Game Fusion</h3><p>Наприклад: Minecraft + GTA</p></div><span class="round-btn">→</span></div></button>
+      <button class="popular-card" data-route="optimization"><div class="pop-art gpu"><span class="em">🕹</span></div><div class="pop-body"><div class="t"><h3>Optimize Game</h3><p>Підвищ FPS і прибери лаги</p></div><span class="round-btn">→</span></div></button>
+      <button class="popular-card" data-route="reduce"><div class="pop-art files"><span class="em">🗂</span></div><div class="pop-body"><div class="t"><h3>Reduce Game Size</h3><p>Зменши розмір гри</p></div><span class="round-btn">→</span></div></button>
+    </div>
+  </section>
+  <section class="section"><div class="section-title">Мои проекты <button class="link" data-route="projects">Все проекты →</button></div>${projectHtml}</section>`;
+}
+function bindDashboard() {
+  $$('[data-route]', $('#content')).forEach(b => b.onclick = () => go(b.dataset.route));
+  $('[data-start]')?.addEventListener('click', () => { if (!state.sessions.length) newSession('MatirqGPT Chat'); go('chats'); });
+  $('[data-update-now]')?.addEventListener('click', doUpdate);
+  $$('[data-open-project]').forEach(b => b.onclick = () => {
+    const p = state.projects.find(x => x.id === b.dataset.openProject); if (p) api.openPath(p.dir);
+  });
+}
+
+/* ------------------------------------------------------------- right AI panel */
+function renderRightPanel() {
+  const el = $('#rightPanel');
+  const s = activeSession();
+  const last = s?.messages.at(-1);
+  el.innerHTML = `
+    <div class="tabs"><button class="tab active" data-tab="chats">💬 Чаты (${state.sessions.length})</button><button class="tab" data-tab="notifications">🔔 Уведомления</button></div>
+    <div id="rpBody"></div>`;
+  const body = $('#rpBody', el);
+  const renderTab = () => {
+    if (el.dataset.tab === 'notifications') {
+      body.innerHTML = `<div style="margin-top:14px" class="panel"><h3>Уведомления</h3>${state.update?.available ? `<p style="color:#c1a6ff;font-size:12px">Доступне оновлення v${escapeHtml(state.update.version)}</p>` : `<p style="color:#8b8fae;font-size:12px">Нових повідомлень немає.</p>`}</div>`;
+    } else {
+      body.innerHTML = `<button class="rp-new" id="rpNew">+ Новый чат</button>
+      <div class="rp-sessions">${state.sessions.map(x => {
+        const m = x.messages.at(-1);
+        return `<div class="rp-session ${x.id === state.activeSessionId ? 'active' : ''}" data-id="${x.id}">
+          <div class="rp-avatar">${x.title.toLowerCase().includes('game') ? '🎮' : x.title.toLowerCase().includes('developer') ? '</>' : 'M'}</div>
+          <div class="b"><b>${escapeHtml(x.title)}</b><span>${escapeHtml(m ? m.text.slice(0, 30) : 'Порожній чат')}</span></div>
+          <span class="rp-time">${m?.time || ''}</span></div>`;
+      }).join('')}</div>
+      <div class="rp-welcome"><div class="who">MatirqGPT</div><b>Привіт! 👋</b><p>Я твій AI-помічник у MatirqHub.<br>Чим можу допомогти?</p></div>
+      <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-q="Оптимізуй гру">Оптимізувати</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
+      <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">📎</button>
+        <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">➤</button></div>
+        <div class="composer-tools"><span title="Emoji">☺</span><span title="Зображення">🖼</span><span title="Код">&lt;/&gt;</span><span>···</span></div></div>`;
+      $('#rpNew', body).onclick = createChat;
+      $$('.rp-session', body).forEach(n => n.onclick = () => { state.activeSessionId = n.dataset.id; persistSessions(); renderRightPanel(); });
+      $$('[data-q]', body).forEach(b => b.onclick = () => sendMessage(b.dataset.q));
+      $('#rpSend', body).onclick = () => {
+        const v = $('#rpInput', body).value.trim(); if (v) { $('#rpInput', body).value = ''; sendMessage(v); }
+      };
+      $('#rpInput', body).onkeydown = e => { if (e.key === 'Enter') $('#rpSend', body).click(); };
+      $('#rpAttach', body).onclick = async () => { const p = await api.pickFile(); if (p) toast('Файл прикріплено: ' + p.split('\\').pop()); };
+    }
+  };
+  el.dataset.tab = 'chats';
+  $$('.tab', el).forEach(b => b.onclick = () => {
+    el.dataset.tab = b.dataset.tab;
+    $$('.tab', el).forEach(t => t.classList.toggle('active', t === b));
+    renderTab();
+  });
+  renderTab();
+}
+function createChat() {
+  const s = newSession('Новий чат');
+  state.activeSessionId = s.id; persistSessions();
+  if (state.route === 'chats') render(); else { go('chats'); }
+  toast('Створено новий чат');
+}
+
+/* ------------------------------------------------------------- chat */
+function renderChatPage(c) {
+  const s = activeSession();
+  c.innerHTML = `<div class="chat-page">
+    <div class="chat-head"><h2>${escapeHtml(s?.title || 'Чат')}</h2><span class="status" id="chatStatus">${escapeHtml(state.chatStatus || '')}</span>
+      <button class="btn ghost" id="chatStop" style="margin-left:auto" ${state.streaming ? '' : 'disabled'}>⏹ Зупинити</button>
+      <button class="btn ghost" id="chatRegen">↻ Регенерувати</button></div>
+    <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
+      <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
+      <div class="md">${markdown(m.text)}</div>
+      <div class="msg-actions"><button data-copy="${i}">Копіювати</button>${m.role === 'assistant' ? `<button data-regen="${i}">↻ Повторити</button>` : ''}</div></div>`).join('')}
+      ${state.streaming ? `<div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
+    </div>
+    <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
+      <button class="btn" id="chatSend">➤ Надіслати</button></div></div>`;
+
+  $('#chatSend', c).onclick = () => {
+    const v = $('#chatInput', c).value.trim(); if (!v) return;
+    $('#chatInput', c).value = ''; sendMessage(v);
+  };
+  $('#chatInput', c).onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatSend', c).click(); }
+  };
+  $('#chatStop', c).onclick = async () => { await api.chatStop(); finishStream(); toast('Генерацію зупинено'); };
+  $('#chatRegen', c).onclick = () => regenerate();
+  $$('[data-copy]', c).forEach(b => b.onclick = () => {
+    const m = activeSession()?.messages[+b.dataset.copy];
+    navigator.clipboard?.writeText(m?.text || '');
+    toast('Повідомлення скопійовано');
+  });
+  $$('[data-regen]', c).forEach(b => b.onclick = () => regenerate(+b.dataset.regen));
+  $$('.copy-code', c).forEach(b => b.onclick = () => {
+    const code = b.closest('.code-wrap')?.querySelector('code')?.textContent || '';
+    navigator.clipboard?.writeText(code); toast('Код скопійовано');
+  });
+  const sc = $('#chatScroll', c); if (sc) sc.scrollTop = sc.scrollHeight;
+}
+function regenerate(index) {
+  const s = activeSession(); if (!s) return;
+  const i = index == null ? s.messages.length - 1 : index;
+  const msg = s.messages[i];
+  if (msg?.role === 'user') { sendMessage(msg.text); return; }
+  const prev = [...s.messages.slice(0, i)].reverse().find(m => m.role === 'user');
+  if (prev) { s.messages.splice(i, 1); persistSessions(); sendMessage(prev.text); }
+}
+function finishStream() {
+  state.streaming = false; state.chatStatus = '';
+  const s = activeSession();
+  if (s && state.streamText.trim()) {
+    s.messages.push({ role: 'assistant', text: state.streamText.trim(), time: nowTime() });
+    persistSessions();
+  }
+  state.streamText = '';
+  if (state.route === 'chats') render(); else if (state.route === 'dashboard') renderRightPanel();
+}
+async function sendMessage(text) {
+  if (state.streaming || !text?.trim()) return;
+  let s = activeSession();
+  if (!s) { s = newSession('MatirqGPT Chat'); state.activeSessionId = s.id; }
+  if (s.title === 'Новий чат' || s.title === 'MatirqGPT Chat') {
+    s.title = text.trim().slice(0, 42).replace(/\n/g, ' ');
+  }
+  s.messages.push({ role: 'user', text: text.trim(), time: nowTime() });
+  s.updated = Date.now(); persistSessions();
+  state.streaming = true; state.streamText = ''; state.chatStatus = '🤔 Думаю...';
+  if (state.route === 'chats') render(); else renderSidebarSessions();
+
+  const history = s.messages.slice(-10).map(m => ({ role: m.role, content: m.text }));
+  await api.chat({ text: text.trim(), history, settings: state.settings, imagePath: '' });
+}
+
+/* ------------------------------------------------------------- fusion */
+function viewFusion() {
+  const src = state.fusion.sources;
+  return `<div class="page-head"><div><h1>Game Fusion</h1><p>Обирай 1–3 локальні ігри та створюй новий проєкт. Оригінали ніколи не змінюються.</p></div><button class="btn" id="addSource">+ Додати гру</button></div>
+  <div class="panel-grid">
+    <div class="panel"><h3>Вихідні ігри</h3><div id="fusionSources">${src.length ? src.map((x, i) => `<div class="kv"><span>${i + 1}. ${escapeHtml(x.name)}</span><span>${fmtSize(x.totalBytes || 0)} · ${(x.assets || []).length} ассетів</span></div>`).join('') : `<div class="empty-state">Додайте локальну папку з грою</div>`}</div>
+      <div style="margin-top:14px"><h3>Компоненти для змішування</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${state.fusion.components.map(c => `<button class="chip on" data-comp="${c}">${c}</button>`).join('')}</div></div>
+      <div style="margin-top:18px"><button class="btn" id="makeBlueprint" ${src.length ? '' : 'disabled'}>🧠 Створити blueprint</button>
+      <button class="btn ghost" id="createProject" ${state.fusion.blueprint ? '' : 'disabled'}>📦 Створити проєкт</button></div></div>
+    <div class="panel"><h3>Blueprint / план</h3><div class="log" id="fusionLog">${escapeHtml(state.fusion.blueprint || 'Поки порожньо. Додайте ігри та натисніть «Створити blueprint».')}</div></div>
+  </div>`;
+}
+function bindFusion() {
+  $('#addSource').onclick = async () => {
+    if (state.fusion.sources.length >= 3) return toast('Максимум 3 ігри');
+    const p = await api.pickFolder(); if (!p) return;
+    toast('Сканую папку...');
+    const r = await api.scanFolder(p);
+    if (!r.ok) return toast(r.error);
+    state.fusion.sources.push(r); render();
+  };
+  $$('[data-comp]').forEach(b => b.onclick = () => {
+    const c = b.dataset.comp;
+    state.fusion.components = state.fusion.components.includes(c) ? state.fusion.components.filter(x => x !== c) : [...state.fusion.components, c];
+    render();
+  });
+  $('#makeBlueprint').onclick = () => {
+    const names = state.fusion.sources.map(s => s.name);
+    const kinds = {};
+    state.fusion.sources.forEach(s => Object.entries(s.kinds || {}).forEach(([k, v]) => kinds[k] = (kinds[k] || 0) + v));
+    state.fusion.blueprint = [
+      `# Blueprint: ${names.join(' × ')}`,
+      ``,
+      `Компоненти: ${state.fusion.components.join(', ')}`,
+      `Вихідні папки (не змінюються): ${state.fusion.sources.map(s => s.path).join(' | ')}`,
+      ``,
+      `Виявлені типи ассетів: ${Object.entries(kinds).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,v])=>`${k} (${v})`).join(', ')}`,
+      `Загальний розмір вихідних файлів: ${fmtSize(state.fusion.sources.reduce((a,s)=>a+s.totalBytes,0))}`,
+      ``,
+      `План: створити окремий проєкт з маніфестом та посиланнями на вихідні папки.`,
+      `Original games are never modified or copied. No DRM bypass, no pirated downloads.`
+    ].join('\n');
+    render();
+  };
+  $('#createProject').onclick = async () => {
+    const r = await api.makeProject({ title: state.fusion.sources.map(s => s.name).join(' + '), sources: state.fusion.sources, blueprint: state.fusion.blueprint, components: state.fusion.components });
+    if (r.ok) { state.projects = await api.listProjects(); toast('Проєкт створено'); go('projects'); }
+  };
+}
+
+/* ------------------------------------------------------------- lab pages */
+const LAB_TITLES = {
+  decompiler: ['Декомпілятор', 'Аналіз локальної папки: список доступних ассетів та безпечна робоча копія.'],
+  optimization: ['Оптимізація', 'Профілі продуктивності та безпечна обробка копії ассетів.'],
+  reduce: ['Сжатие игры', 'Оцінка розміру та створення оптимізованої робочої копії.'],
+  graphics: ['Улучшение графики', 'Аналіз текстур і підготовка покращеної копії (AI-профіль).']
+};
+function viewLab(kind) {
+  const [title, sub] = LAB_TITLES[kind];
+  const s = state.lab.scan;
+  const kinds = s ? Object.entries(s.kinds).sort((a, b) => b[1] - a[1]).slice(0, 10) : [];
+  return `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div><button class="btn" id="pickFolder">📁 Обрати папку</button></div>
+  <div class="panel-grid">
+    <div class="panel"><h3>Аналіз</h3>${s ? `
+      <div class="kv"><span>Папка</span><span>${escapeHtml(s.name)}</span></div>
+      <div class="kv"><span>Файлів</span><span>${s.fileCount}</span></div>
+      <div class="kv"><span>Розмір</span><span>${fmtSize(s.totalBytes)}</span></div>
+      <div class="kv"><span>Ассетів</span><span>${s.assets.length}</span></div>
+      <div style="margin-top:12px">${kinds.map(([k, v]) => `<span class="chip" style="display:inline-block;margin:3px">${k}: ${v}</span>`).join('')}</div>
+      <div style="margin-top:16px"><button class="btn" id="makeWorkspace">🛡 Створити безпечну копію</button></div>
+      <div class="log" id="labLog" style="margin-top:12px"></div>` : `<div class="empty-state">Оберіть локальну папку для аналізу</div>`}</div>
+    <div class="panel"><h3>${kind === 'graphics' ? 'Порівняння графіки' : kind === 'reduce' ? 'Розмір' : 'Ассети'}</h3>
+      ${kind === 'graphics' ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><div class="pop-art gpu" style="height:140px;display:grid;place-items:center">До</div><p style="font-size:11px;color:#888ca8;margin-top:6px">Оригінальна текстура</p></div><div><div class="pop-art files" style="height:140px;display:grid;place-items:center">Після</div><p style="font-size:11px;color:#888ca8;margin-top:6px">AI-профіль (план)</p></div></div>` : ''}
+      ${s ? `<div style="max-height:320px;overflow:auto;margin-top:10px">${s.assets.slice(0, 60).map(a => `<div class="kv"><span>${escapeHtml(a.name)}</span><span>${a.ext} · ${fmtSize(a.size)}</span></div>`).join('')}</div>` : `<p style="color:#7f83a3;font-size:12px">Після аналізу тут з'явиться список файлів.</p>`}
+    </div>
+  </div>`;
+}
+function bindLab(kind) {
+  $('#pickFolder').onclick = async () => {
+    const p = await api.pickFolder(); if (!p) return;
+    const r = await api.scanFolder(p);
+    if (!r.ok) return toast(r.error);
+    state.lab.scan = r; render();
+  };
+  $('#makeWorkspace')?.addEventListener('click', async () => {
+    const kinds = state.route === 'graphics' ? ['png','jpg','jpeg','webp','dds','tga'] : state.route === 'reduce' ? ['png','jpg','wav','ogg','mp3'] : [];
+    const r = await api.makeWorkspace({ source: state.lab.scan.root, kinds });
+    const log = $('#labLog');
+    if (r.ok && log) log.textContent = `Створено безпечну робочу копію:\n${r.dir}\nСкопійовано файлів: ${r.copied}\nРозмір: ${fmtSize(r.bytes)}\nОригінальні файли не змінено.`;
+    else toast(r.error || 'Помилка');
+  });
+}
+
+/* ------------------------------------------------------------- projects */
+function viewProjects() {
+  return `<div class="page-head"><div><h1>Проекты</h1><p>Локальні проєкти MatirqHub. Оригінальні ігри не копіюються.</p></div><button class="btn" data-route="fusion">+ Новий проєкт</button></div>
+  ${state.projects.length ? state.projects.map(p => `<div class="project-row"><div class="project-cover">📦</div><div class="p-main"><b>${escapeHtml(p.title)}</b><span>${escapeHtml((p.sourceNames || []).join(' + '))}</span></div>
+    <span class="pill">${escapeHtml(p.status || 'Готово')}</span><span class="p-meta">${fmtSize(p.size || 0)}</span>
+    <button class="play-btn" data-open="${p.id}" title="Відкрити папку">↗</button><button class="btn ghost" data-del="${p.id}">Видалити</button></div>`).join('') : `<div class="empty-state"><b>Проєктів немає</b><span>Створіть перший у Game Fusion.</span></div>`}`;
+}
+function bindProjects() {
+  $$('[data-route]').forEach(b => b.onclick = () => go(b.dataset.route));
+  $$('[data-open]').forEach(b => b.onclick = () => { const p = state.projects.find(x => x.id === b.dataset.open); if (p) api.openPath(p.dir); });
+  $$('[data-del]').forEach(b => b.onclick = () => {
+    modal('Видалити проєкт?', '<p style="color:#9296b5;font-size:12px">Проєкт і його папка будуть видалені. Оригінальні ігри не постраждають.</p>', async () => {
+      await api.deleteProject(b.dataset.del); state.projects = await api.listProjects(); render(); toast('Видалено');
+    });
+  });
+}
+
+/* ------------------------------------------------------------- profile */
+function viewProfile() {
+  return `<div class="page-head"><div><h1>Профиль</h1><p>Локальний профіль MatirqHub.</p></div></div>
+  <div class="panel" style="max-width:560px"><div style="display:flex;align-items:center;gap:16px;margin-bottom:18px">
+    <div class="avatar" style="width:64px;height:64px;font-size:24px">${escapeHtml((state.settings.playerName || 'S')[0].toUpperCase())}</div>
+    <div><h2 style="font-size:20px">${escapeHtml(state.settings.playerName || 'slava_gg')}</h2><span style="color:#10b981;font-size:12px">● Онлайн</span></div></div>
+    <div class="field"><label>Ім'я користувача</label><input id="profName" value="${escapeHtml(state.settings.playerName || '')}"></div>
+    <div class="field"><label>Статус</label><input value="Онлайн" disabled></div>
+    <button class="btn" id="profSave">Зберегти</button></div>`;
+}
+function bindProfile() {
+  $('#profSave').onclick = () => {
+    state.settings.playerName = $('#profName').value.trim() || 'slava_gg';
+    saveSettings(); $('#profileName').textContent = state.settings.playerName;
+    $('#profileAvatar').textContent = state.settings.playerName[0].toUpperCase();
+    toast('Профіль збережено');
+  };
+}
+
+/* ------------------------------------------------------------- settings */
+function viewSettings() {
+  const st = state.settings;
+  return `<div class="page-head"><div><h1>Настройки</h1><p>Моделі, AI-провайдери, оновлення та інтерфейс.</p></div></div>
+  <div class="panel-grid">
+    <div class="panel"><h3>AI / чат</h3>
+      <div class="toggle-row"><span>Використовувати OpenCode CLI</span><div class="switch ${st.useOpencode ? 'on' : ''}" id="swOpencode"></div></div>
+      <div class="field"><label>Модель OpenCode</label><input id="setOcModel" value="${escapeHtml(st.opencodeModel)}"></div>
+      <div class="field"><label>Агент</label><input id="setAgent" value="${escapeHtml(st.agent)}"></div>
+      <div class="field"><label>Провайдер (HTTP)</label><input id="setProvider" value="${escapeHtml(st.provider)}"></div>
+      <div class="field"><label>Endpoint</label><input id="setEndpoint" value="${escapeHtml(st.endpoint)}"></div>
+      <div class="field"><label>Модель</label><input id="setModel" value="${escapeHtml(st.model)}"></div>
+      <div class="field"><label>API ключ</label><input id="setKey" type="password" value="${escapeHtml(st.key)}"></div>
+      <div style="display:flex;gap:8px"><button class="btn" id="saveSettings">Зберегти</button><button class="btn ghost" id="testConn">Перевірити з'єднання</button></div></div>
+    <div class="panel"><h3>Оновлення та інтерфейс</h3>
+      <div class="field"><label>GitHub репозиторій оновлень</label><input id="setRepo" value="${escapeHtml(st.updateRepo)}"></div>
+      <button class="btn" id="checkUpdate">Перевірити оновлення</button><div id="updText" style="color:#9296b5;font-size:12px;margin-top:8px"></div>
+      <div class="toggle-row" style="margin-top:16px"><span>Зменшити анімації (Reduce Motion)</span><div class="switch ${st.reduceMotion ? 'on' : ''}" id="swMotion"></div></div>
+      <div style="margin-top:16px"><button class="btn ghost" id="installOc">Встановити OpenCode</button></div>
+      <div class="log" id="setLog" style="margin-top:12px"></div></div>
+  </div>`;
+}
+function bindSettings() {
+  $('#swOpencode').onclick = e => { state.settings.useOpencode = !state.settings.useOpencode; e.currentTarget.classList.toggle('on', state.settings.useOpencode); saveSettings(); };
+  $('#swMotion').onclick = e => {
+    state.settings.reduceMotion = !state.settings.reduceMotion;
+    e.currentTarget.classList.toggle('on', state.settings.reduceMotion);
+    document.body.classList.toggle('reduce-motion', state.settings.reduceMotion);
+    saveSettings();
+  };
+  $('#saveSettings').onclick = () => {
+    Object.assign(state.settings, {
+      opencodeModel: $('#setOcModel').value.trim(), agent: $('#setAgent').value.trim(),
+      provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
+      model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim()
+    });
+    saveSettings(); toast('Налаштування збережено');
+  };
+  $('#testConn').onclick = () => toast(state.settings.useOpencode ? 'Використовується локальний OpenCode CLI' : 'Перевірте endpoint та ключ у чаті');
+  $('#checkUpdate').onclick = async () => {
+    $('#updText').textContent = 'Перевіряю...';
+    const r = await api.updateCheck($('#setRepo').value.trim());
+    state.update = r.ok ? r : null;
+    $('#updText').textContent = r.ok ? (r.available ? `Доступне оновлення v${r.version}` : `Актуальна версія v${r.version}`) : r.error;
+    if (r.ok && r.available) $('#tbUpdate').hidden = false;
+  };
+  $('#installOc').onclick = async () => {
+    $('#setLog').textContent = 'Завантажую OpenCode...';
+    const r = await api.opencodeInstall();
+    $('#setLog').textContent = r.ok ? `Встановлено: ${r.path}` : r.error;
+  };
+}
+
+/* ------------------------------------------------------------- OTA */
+async function checkUpdate() {
+  const r = await api.updateCheck(state.settings.updateRepo);
+  if (!r.ok) return;
+  state.update = r;
+  if (r.available) {
+    $('#tbUpdate').hidden = false;
+    const mini = $('#updateMini'); mini.hidden = false; mini.textContent = `⬇ Оновлення v${r.version}`;
+    mini.onclick = () => go('settings');
+  }
+}
+function doUpdate() {
+  if (!state.update?.asset) return toast('Немає асета оновлення');
+  toast('Завантаження оновлення...');
+  api.onUpdateProgress(p => { $('#tbUpdate').textContent = `Завантажую ${p}%`; });
+  api.updateDownload(state.update).then(r => {
+    if (!r.ok) toast('Помилка оновлення: ' + r.error);
+    else toast('Оновлення застосовано, перезапуск...');
+  });
+}
+
+/* ------------------------------------------------------------- boot */
+async function boot() {
+  state.settings = await api.getSettings();
+  document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion);
+  loadSessions();
+  state.projects = await api.listProjects();
+  $('#profileName').textContent = state.settings.playerName || 'slava_gg';
+  $('#profileAvatar').textContent = (state.settings.playerName || 'S')[0].toUpperCase();
+  $('#tbUpdate').onclick = doUpdate;
+  $('#premiumBtn').onclick = () => toast('Premium Access доступний у повній версії MatirqHub');
+  $('#exitBtn').onclick = () => api.close();
+  $('#topPanelBtn').onclick = () => { const sh = $('#shell'); sh.classList.toggle('no-right'); };
+  $('#topMoreBtn').onclick = () => go('settings');
+  $('#newChatBtn').onclick = createChat;
+  $('#winMin').onclick = () => api.minimize();
+  $('#winMax').onclick = () => api.maximize();
+  $('#winClose').onclick = () => api.close();
+  $('#globalSearch').addEventListener('input', e => {
+    state.search = e.target.value;
+    if (state.route === 'dashboard') render();
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#globalSearch').focus(); }
+  });
+  $$('.nav-item').forEach(b => b.onclick = () => go(b.dataset.route));
+
+  api.onChatStatus(d => { state.chatStatus = d.text; const el = $('#chatStatus'); if (el) el.textContent = d.text; });
+  api.onChatChunk(d => {
+    state.streamText += d.text;
+    const t = $('#streamText'); if (t) { t.innerHTML = markdown(state.streamText); const sc = $('#chatScroll'); if (sc) sc.scrollTop = sc.scrollHeight; }
+    else if (state.route !== 'chats') { /* dashboard: keep status only */ }
+  });
+  api.onChatDone(() => finishStream());
+
+  go('dashboard');
+  checkUpdate();
+}
+boot();
