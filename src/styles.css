@@ -354,3 +354,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #lg-bg .lg-bg-orb-b{width:420px;height:420px;bottom:-120px;left:10%;background:radial-gradient(circle,rgba(99,102,241,.22),transparent 72%)}
 #lg-bg .lg-bg-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 40%,black,transparent 75%)}
 #sidebar,#workspace,#rightPanel{z-index:1}
+
+/* PNG icons */
+.icon{width:18px;height:18px;display:inline-block;vertical-align:middle;object-fit:contain;flex:none;filter:drop-shadow(0 2px 6px rgba(0,0,0,.25))}
+.icon.sm{width:14px;height:14px}.icon.md{width:20px;height:20px}.icon.lg{width:24px;height:24px}
+.nav-item .ni{width:20px;height:20px;display:grid;place-items:center;filter:none}
+.nav-item .ni img,.tb-icon img,.btn img,.send-btn img,.rp-workdir img,.attach-chip img,.msg-actions img,.chat-head .btn img,.titlebar-actions img,.feature-icon img{width:18px;height:18px;display:block;object-fit:contain}
+.feature-icon img{width:22px;height:22px}
+.send-btn img,.tb-icon img{width:16px;height:16px}
+.btn img{width:15px;height:15px;margin-right:4px;vertical-align:-2px}
+.rp-workdir img,.attach-chip img{width:14px;height:14px}
+.cmdk-ic img{width:16px;height:16px;display:block}
+.pulse-card .k img,.section-title img{width:14px;height:14px;vertical-align:-2px}
