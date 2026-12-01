@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '4.0.3';
+const APP_VERSION = '5.0.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -73,237 +73,54 @@ ipcMain.handle('shell:open-external', async (_e, url) => shell.openExternal(url)
 // ------------------------------------------------------------------ settings
 ipcMain.handle('settings:get', () => readJson(settingsPath(), {
   provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
-  key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
-  playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: ''
+  key: '', playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: ''
 }));
 ipcMain.handle('settings:set', (_e, s) => writeJson(settingsPath(), s));
 
-// ------------------------------------------------------------------ opencode
-function opencodeExe() {
-  const candidates = [
-    path.join(process.resourcesPath || '', 'bin', 'opencode.exe'),
-    path.join(app.getAppPath(), 'assets', 'bin', 'opencode.exe'),
-    path.join(process.cwd(), 'bin', 'opencode.exe')
-  ];
-  return candidates.find(p => fs.existsSync(p)) || null;
-}
-
-// OpenCode must read its config from a real folder (asar is not readable by a spawned exe).
-function opencodeConfigDir() {
-  const dir = path.join(userDir(), 'opencode-config');
-  fs.mkdirSync(dir, { recursive: true });
-  const src = path.join(app.getAppPath(), 'assets', 'opencode.json');
-  const dst = path.join(dir, 'opencode.json');
-  if (fs.existsSync(src) && (!fs.existsSync(dst) || fs.statSync(src).mtimeMs > fs.statSync(dst).mtimeMs)) {
-    fs.copyFileSync(src, dst);
-  }
-  return dir;
-}
-ipcMain.handle('opencode:status', () => ({ installed: !!opencodeExe(), path: opencodeExe() }));
-ipcMain.handle('opencode:models', async () => {
-  const exe = opencodeExe();
-  if (!exe) return { ok: false, error: 'OpenCode binary not found. Place opencode.exe in assets/bin.' };
-  return await new Promise((resolve) => {
-    const c = spawn(exe, ['models'], { cwd: opencodeConfigDir(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '', err = '';
-    c.stdout.on('data', d => out += d.toString());
-    c.stderr.on('data', d => err += d.toString());
-    c.on('close', code => code === 0 ? resolve({ ok: true, text: out }) : resolve({ ok: false, error: err || out }));
-    c.on('error', e => resolve({ ok: false, error: e.message }));
-  });
-});
-ipcMain.handle('opencode:install', async () => {
-  const dest = path.join(app.getAppPath(), 'assets', 'bin', 'opencode.exe');
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const url = 'https://github.com/opencode-ai/opencode/releases/latest/download/opencode-windows-amd64.exe';
-  return await new Promise((resolve) => {
-    const file = fs.createWriteStream(dest);
-    const req = https.get(url, { headers: { 'User-Agent': 'MatirqHub-Updater' } }, res => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        file.close();
-        const req2 = https.get(res.headers.location, { headers: { 'User-Agent': 'MatirqHub-Updater' } }, res2 => {
-          res2.pipe(fs.createWriteStream(dest));
-          res2.on('end', () => resolve({ ok: true, path: dest }));
-        });
-        req2.on('error', e => resolve({ ok: false, error: e.message }));
-        return;
-      }
-      res.pipe(file);
-      res.on('end', () => resolve({ ok: true, path: dest }));
-    });
-    req.on('error', e => resolve({ ok: false, error: e.message }));
-  });
-});
-
 // ------------------------------------------------------------------ chat
-function stripAnsi(s) {
-  return String(s).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
-}
 function sendStatus(text, extra = {}, runId = activeChatRunId) {
   if (runId !== chatRunId || !win) return;
   win.webContents.send('chat:status', { text, ...extra });
 }
 function sendActivity(a, runId = activeChatRunId) {
   if (runId !== chatRunId || !a || !win) return;
-  const item = { icon: a.icon, label: a.label, raw: stripAnsi(a.raw || '').trim(), time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) };
+  const item = { icon: a.icon, label: a.label, raw: String(a.raw || '').trim(), time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) };
   win.webContents.send('chat:activity', item);
 }
 function sendChunk(text, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:chunk', { text }); }
 function sendDone(payload, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:done', payload); }
 
-// Classify OpenCode CLI progress lines into human-readable actions.
-const ACTIVITY_RULES = [
-  [/^\$\s|powershell|cmd\s*\/c|bash|shell|command|terminal|\brun\b|exec|команд|write-output|write-host/, '⚙', 'Виконую команду...'],
-  [/image|png|jpe?g|webp|gif|зображен|picture|vision|screenshot/, '🖼', 'Переглядаю зображення...'],
-  [/web|fetch|http|internet|мереж|browse|url|search engine/, '🌐', 'Звертаюсь до мережі...'],
-  [/search|grep|glob|find|locate|пошук|шукаю/, '🔎', 'Шукаю...'],
-  [/read|open|cat |file|файл|читаю|directory|folder|папк/, '📄', 'Читаю файл...'],
-  [/\b(write|edit|patch|save|create)\b|записую|редагую|створюю/, '✏️', 'Редагую файл...'],
-  [/tool|function_call|calling/, '🧰', 'Використовую інструмент...'],
-  [/step|крок|\[\d+\/\d+\]/, '🔄', 'Виконую крок...'],
-  [/agent|thinking|reason|думаю|аналіз|analyz/, '🤔', 'Думаю...']
-];
-function classifyRules(text, raw) {
-  const low = String(text).toLowerCase();
-  for (const [re, icon, label] of ACTIVITY_RULES) {
-    if (re.test(low)) return { icon, label, raw };
-  }
-  return null;
-}
-function classifyActivity(raw) {
-  const clean = stripAnsi(raw).trim();
-  if (!clean) return null;
-  if (clean.startsWith('>')) {
-    const body = clean.replace(/^>\s*/, '').trim();
-    if (/·|hy4|flash|model|agent|matirq-/i.test(body)) return { icon: '💭', label: 'Думаю...', raw: clean };
-    const special = classifyRules(body, clean);
-    if (special) return special;
-    const short = body.length > 72 ? body.slice(0, 72) + '…' : body;
-    return { icon: '💭', label: short || 'Думаю...', raw: clean };
-  }
-  return classifyRules(clean, clean);
-}
-
-function lineSink(onLine) {
-  let buf = '';
-  return (chunk) => {
-    buf += chunk;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      onLine(buf.slice(0, i));
-      buf = buf.slice(i + 1);
-    }
-  };
-}
-
 ipcMain.handle('chat:run', async (_e, payload) => {
-  if (chatChild) { try { chatChild.kill(); } catch {} chatChild = null; }
+  if (chatReq) { try { chatReq.destroy(); } catch {} chatReq = null; }
   const runId = ++chatRunId;
   activeChatRunId = runId;
-  const { text, history = [], settings = {}, imagePath = '' } = payload;
+  const { text, history = [], settings = {} } = payload;
   const workDir = String(settings.workDir || '').trim();
   const validWorkDir = workDir && fs.existsSync(workDir) && fs.statSync(workDir).isDirectory() ? workDir : '';
-  const prompt = [
-    validWorkDir ? `Working directory: ${validWorkDir}` : '',
-    ...history.slice(-8).map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${String(m.text).slice(0, 1200)}`),
-    `User: ${text}`,
-    'Assistant:'
-  ].filter(Boolean).join('\n');
 
-  if (settings.useOpencode && opencodeExe()) {
-    sendStatus('🤔 Підключаюсь до OpenCode...');
-    sendActivity({ icon: '🤔', label: 'Підключаюсь до моделі...', raw: settings.opencodeModel || '' });
-    if (validWorkDir) sendActivity({ icon: '📁', label: `Працюю в папці: ${path.basename(validWorkDir)}`, raw: validWorkDir });
-    if (imagePath) sendActivity({ icon: '🖼', label: 'Переглядаю зображення...', raw: imagePath });
-    const runOnce = (args) => new Promise((resolve) => {
-      const c = spawn(opencodeExe(), args, {
-        cwd: opencodeConfigDir(),
-        env: { ...process.env },
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe']
-      });
-      chatChild = c;
-      let out = '', err = '', lastActivity = '', answerStarted = false;
-      const emit = (a) => {
-        if (!a || a.label === lastActivity) return;
-        lastActivity = a.label;
-        sendActivity(a);
-        sendStatus(`${a.icon} ${a.label}`);
-      };
-      const outLines = lineSink(line => {
-        const clean = stripAnsi(line).trim();
-        if (!clean) return;
-        if (clean.startsWith('>')) { emit(classifyActivity(line)); return; }
-        if (!answerStarted) { answerStarted = true; emit({ icon: '✍️', label: 'Формулюю відповідь...', raw: line }); }
-      });
-      const errLines = lineSink(line => { const a = classifyActivity(line); if (a) emit(a); });
-      c.stdout.on('data', d => {
-        const s = d.toString();
-        out += s;
-        outLines(s);
-        sendChunk(s);
-      });
-      c.stderr.on('data', d => {
-        const s = d.toString();
-        err += s;
-        errLines(s);
-      });
-      c.on('close', code => { if (chatChild === c) chatChild = null; resolve({ code, out, err }); });
-      c.on('error', e => { if (chatChild === c) chatChild = null; resolve({ code: -1, out: '', err: e.message }); });
-    });
-
-    const base = ['run', '--model', settings.opencodeModel || 'opencode/hy4-flash-free'];
-    if (imagePath) base.push('--file', imagePath);
-    const msgArgs = validWorkDir ? [validWorkDir, prompt] : [prompt];
-    let r = await runOnce(settings.agent ? [...base, '--agent', settings.agent, ...msgArgs] : [...base, ...msgArgs]);
-    // Agent config can be missing in a portable build — retry without --agent.
-    if ((r.err + r.out).toLowerCase().includes('agent not found') && settings.agent) {
-      sendStatus('⚙ Повторний запуск без агента...');
-      sendActivity({ icon: '⚙', label: 'Повторний запуск без агента...', raw: '' });
-      r = await runOnce([...base, ...msgArgs]);
-    }
-    const text = (r.out + (r.err && !r.out ? '\n' + r.err : '')).replace(/\x1b\[[0-9;]*m/g, '').trim();
-    if (runId !== chatRunId) return { started: false, stale: true };
-    sendStatus(r.code === 0 ? '✓ Завершено' : '⚠️ Помилка', { done: true, ok: r.code === 0 });
-    sendDone({ ok: r.code === 0, text, code: r.code });
-    return { started: true };
-  }
-
-  // OpenAI-compatible HTTP provider
-  if (settings.useOpencode && !opencodeExe()) {
-    const msg = 'OpenCode CLI не знайдено. Встанови OpenCode в Налаштуваннях або вимкни OpenCode CLI.';
-    sendStatus('⚠️ Помилка', { done: true, ok: false });
-    sendDone({ ok: false, text: msg, code: -1 });
-    return { started: false, error: msg };
-  }
   const endpoint = String(settings.endpoint || '').trim().replace(/\/$/, '');
   if (!endpoint) {
-    const msg = 'Не вказано HTTP endpoint. Вкажи endpoint у Налаштуваннях або увімкни OpenCode CLI.';
+    const msg = 'Не вказано API endpoint. Відкрий Налаштування і вкажи OpenAI-compatible endpoint.';
     sendStatus('⚠️ Помилка', { done: true, ok: false });
     sendDone({ ok: false, text: msg, code: -1 });
     return { started: false, error: msg };
   }
   sendStatus('🤔 Думаю...');
   sendActivity({ icon: '🤔', label: 'Підключаюсь до моделі...', raw: settings.model || '' });
-  if (validWorkDir) sendActivity({ icon: '📁', label: `Працюю в папці: ${path.basename(validWorkDir)}`, raw: validWorkDir });
+  if (validWorkDir) sendActivity({ icon: '📁', label: `Робоча папка: ${path.basename(validWorkDir)}`, raw: validWorkDir });
+
   const url = endpoint.endsWith('/chat/completions') ? endpoint : `${endpoint}/chat/completions`;
   const httpMessages = [];
-  if (validWorkDir) httpMessages.push({ role: 'system', content: `Working directory: ${validWorkDir}. Use this folder as the project workspace.` });
-  httpMessages.push(...history.slice(-10).map(m => ({ role: m.role, content: m.text })), { role: 'user', content: text });
-  const body = JSON.stringify({
-    model: settings.model,
-    messages: httpMessages,
-    stream: true
-  });
+  if (validWorkDir) httpMessages.push({ role: 'system', content: `Working directory: ${validWorkDir}. Use this folder as context for local project tasks.` });
+  httpMessages.push(...history.slice(-10).map(m => ({ role: m.role, content: m.text })), { role: 'user', content: String(text || '') });
+  const body = JSON.stringify({ model: settings.model, messages: httpMessages, stream: true });
+
   return await new Promise((resolve) => {
     const u = new URL(url);
     const mod = u.protocol === 'https:' ? https : require('http');
     const req = mod.request(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${settings.key || ''}`
-      }
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.key || ''}` }
     }, res => {
       let buf = '', answerStarted = false;
       res.on('data', d => {
@@ -319,11 +136,7 @@ ipcMain.handle('chat:run', async (_e, payload) => {
             const delta = j.choices?.[0]?.delta?.content || '';
             if (delta) {
               sendChunk(delta);
-              if (!answerStarted) {
-                answerStarted = true;
-                sendActivity({ icon: '✍️', label: 'Генерую відповідь...', raw: '' });
-                sendStatus('✍️ Генерую відповідь...');
-              }
+              if (!answerStarted) { answerStarted = true; sendActivity({ icon: '✍️', label: 'Генерую відповідь...', raw: '' }); sendStatus('✍️ Генерую відповідь...'); }
             }
           } catch {}
         }
@@ -348,6 +161,7 @@ ipcMain.handle('chat:run', async (_e, payload) => {
     req.write(body); req.end();
   });
 });
+
 ipcMain.handle('chat:stop', () => {
   chatRunId++;
   if (chatChild) { try { chatChild.kill(); } catch {} chatChild = null; }
