@@ -263,6 +263,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .activity-trace .activity-row{font-size:10px;color:#888ca8}
 .rp-live-status{margin-top:12px;min-height:0;font-size:11px;color:#c7b8ff;display:flex;align-items:center;gap:7px}
 .rp-live-status:not(:empty):before{content:"";width:7px;height:7px;border-radius:50%;background:var(--neon);animation:actPulse 1.3s infinite}
+.rp-live-status.done{color:#64e0b2}
+.rp-live-status.done:not(:empty):before{background:var(--green);animation:none;box-shadow:none}
 .rp-workdir{margin-top:10px;display:inline-flex;align-items:center;gap:8px;max-width:100%;font-size:11px;color:#c7b8ff;background:rgba(113,56,255,.12);border:1px solid rgba(113,56,255,.45);border-radius:8px;padding:6px 10px;cursor:pointer;transition:.15s}
 .rp-workdir:hover{border-color:var(--purple);background:rgba(113,56,255,.2)}
 .rp-workdir span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
