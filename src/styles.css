@@ -340,3 +340,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   .nav-item{justify-content:center}
 }
 .reduce-motion *{animation:none!important;transition:none!important}
+
+/* Real LiquidGlass integration */
+#shell{position:relative;isolation:isolate}
+#lg-bg{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:
+  radial-gradient(1200px 700px at 80% -20%,rgba(139,92,255,.30),transparent 60%),
+  radial-gradient(900px 600px at 10% 110%,rgba(76,201,240,.14),transparent 60%),
+  radial-gradient(700px 500px at 50% 40%,rgba(168,85,255,.12),transparent 65%),
+  linear-gradient(180deg,#090a18 0%,#070816 100%)}
+#lg-bg .lg-bg-gradient{position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.03),transparent 40%,rgba(168,85,255,.05))}
+#lg-bg .lg-bg-orb{position:absolute;border-radius:50%;filter:blur(40px);opacity:.9}
+#lg-bg .lg-bg-orb-a{width:520px;height:520px;top:-140px;right:15%;background:radial-gradient(circle,rgba(168,85,255,.28),transparent 70%)}
+#lg-bg .lg-bg-orb-b{width:420px;height:420px;bottom:-120px;left:10%;background:radial-gradient(circle,rgba(99,102,241,.22),transparent 72%)}
+#lg-bg .lg-bg-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 40%,black,transparent 75%)}
+#sidebar,#workspace,#rightPanel{z-index:1}
