@@ -7,23 +7,24 @@ let rafMark = 0;
 let lastMark = 0;
 
 function glassConfig() {
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   return {
-    blurAmount: 0.14,
-    refraction: 0.42,
-    chromAberration: 0.03,
-    edgeHighlight: 0.14,
-    specular: 0.16,
-    fresnel: 0.75,
+    blurAmount: reduced ? 0.08 : 0.10,
+    refraction: 0.34,
+    chromAberration: 0.02,
+    edgeHighlight: 0.12,
+    specular: 0.12,
+    fresnel: 0.70,
     distortion: 0.0,
-    cornerRadius: 22,
-    zRadius: 24,
-    opacity: 0.90,
-    saturation: 0.04,
-    tintStrength: 0.06,
+    cornerRadius: 20,
+    zRadius: 22,
+    opacity: 0.88,
+    saturation: 0.03,
+    tintStrength: 0.05,
     brightness: 0.01,
-    shadowOpacity: 0.14,
-    shadowSpread: 10,
-    shadowOffsetY: 3,
+    shadowOpacity: 0.10,
+    shadowSpread: 8,
+    shadowOffsetY: 2,
   };
 }
 
