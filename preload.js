@@ -1,0 +1,57 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('matirq', {
+  // window controls
+  minimize: () => ipcRenderer.send('app:minimize'),
+  maximize: () => ipcRenderer.send('app:maximize'),
+  close: () => ipcRenderer.send('app:close'),
+
+  // dialogs / shell
+  pickFolder: () => ipcRenderer.invoke('dialog:pick-folder'),
+  pickFile: () => ipcRenderer.invoke('dialog:pick-file'),
+  openPath: (p) => ipcRenderer.invoke('shell:open-path', p),
+
+  // persistence
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (s) => ipcRenderer.invoke('settings:set', s),
+
+  // opencode
+  opencodeStatus: () => ipcRenderer.invoke('opencode:status'),
+  opencodeModels: () => ipcRenderer.invoke('opencode:models'),
+  opencodeInstall: () => ipcRenderer.invoke('opencode:install'),
+
+  // chat (streaming)
+  chat: (payload) => ipcRenderer.invoke('chat:run', payload),
+  chatStop: () => ipcRenderer.invoke('chat:stop'),
+  onChatChunk: (cb) => {
+    const fn = (_e, data) => cb(data);
+    ipcRenderer.on('chat:chunk', fn);
+    return () => ipcRenderer.removeListener('chat:chunk', fn);
+  },
+  onChatStatus: (cb) => {
+    const fn = (_e, data) => cb(data);
+    ipcRenderer.on('chat:status', fn);
+    return () => ipcRenderer.removeListener('chat:status', fn);
+  },
+  onChatDone: (cb) => {
+    const fn = (_e, data) => cb(data);
+    ipcRenderer.on('chat:done', fn);
+    return () => ipcRenderer.removeListener('chat:done', fn);
+  },
+
+  // updates
+  updateCheck: (repo) => ipcRenderer.invoke('update:check', repo),
+  updateDownload: (info) => ipcRenderer.invoke('update:download', info),
+  onUpdateProgress: (cb) => {
+    const fn = (_e, data) => cb(data);
+    ipcRenderer.on('update:progress', fn);
+    return () => ipcRenderer.removeListener('update:progress', fn);
+  },
+
+  // filesystem helpers for game tools
+  scanFolder: (p) => ipcRenderer.invoke('fs:scan-folder', p),
+  makeProject: (payload) => ipcRenderer.invoke('fs:make-project', payload),
+  listProjects: () => ipcRenderer.invoke('fs:list-projects'),
+  deleteProject: (id) => ipcRenderer.invoke('fs:delete-project', id),
+  makeWorkspace: (payload) => ipcRenderer.invoke('fs:make-workspace', payload)
+});
