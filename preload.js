@@ -15,11 +15,6 @@ contextBridge.exposeInMainWorld('matirq', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (s) => ipcRenderer.invoke('settings:set', s),
 
-  // opencode
-  opencodeStatus: () => ipcRenderer.invoke('opencode:status'),
-  opencodeModels: () => ipcRenderer.invoke('opencode:models'),
-  opencodeInstall: () => ipcRenderer.invoke('opencode:install'),
-
   // chat (streaming)
   chat: (payload) => ipcRenderer.invoke('chat:run', payload),
   chatStop: () => ipcRenderer.invoke('chat:stop'),
