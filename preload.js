@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('matirq', {
     ipcRenderer.on('chat:status', fn);
     return () => ipcRenderer.removeListener('chat:status', fn);
   },
+  onChatActivity: (cb) => {
+    const fn = (_e, data) => cb(data);
+    ipcRenderer.on('chat:activity', fn);
+    return () => ipcRenderer.removeListener('chat:activity', fn);
+  },
   onChatDone: (cb) => {
     const fn = (_e, data) => cb(data);
     ipcRenderer.on('chat:done', fn);
