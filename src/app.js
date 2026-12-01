@@ -118,7 +118,12 @@ function render() {
   const c = $('#content');
   switch (state.route) {
     case 'dashboard': c.innerHTML = viewDashboard(); bindDashboard(); break;
-    case 'chats': renderChatPage(c); break;
+    case 'chats': {
+      const prevInput = $('#chatInput')?.value || '';
+      renderChatPage(c);
+      if (prevInput) { const inp = $('#chatInput', c); if (inp) inp.value = prevInput; }
+      break;
+    }
     case 'fusion': c.innerHTML = viewFusion(); bindFusion(); break;
     case 'decompiler': c.innerHTML = viewLab('decompiler'); bindLab('decompiler'); break;
     case 'optimization': c.innerHTML = viewLab('optimization'); bindLab('optimization'); break;
@@ -222,7 +227,7 @@ function renderRightPanel() {
       <div class="rp-sessions">${state.sessions.map(x => {
         const m = x.messages.at(-1);
         return `<div class="rp-session ${x.id === state.activeSessionId ? 'active' : ''}" data-id="${x.id}">
-          <div class="rp-avatar">${x.title.toLowerCase().includes('game') ? '🎮' : x.title.toLowerCase().includes('developer') ? '</>' : 'M'}</div>
+          <div class="rp-avatar">${x.title.toLowerCase().includes('game') ? '🎮' : x.title.toLowerCase().includes('developer') ? '&lt;/&gt;' : 'M'}</div>
           <div class="b"><b>${escapeHtml(x.title)}</b><span>${escapeHtml(m ? m.text.slice(0, 30) : 'Порожній чат')}</span></div>
           <span class="rp-time">${m?.time || ''}</span></div>`;
       }).join('')}</div>
@@ -300,7 +305,7 @@ function renderChatPage(c) {
   $('#chatInput', c).onkeydown = e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatSend', c).click(); }
   };
-  $('#chatStop', c).onclick = async () => { await api.chatStop(); finishStream(); toast('Генерацію зупинено'); };
+  $('#chatStop', c).onclick = async () => { await api.chatStop(); finishStream({ stopped: true }); toast('Генерацію зупинено'); };
   $('#chatRegen', c).onclick = () => regenerate();
   $('#chatWorkDir', c).onclick = async () => {
     const p = await api.pickFolder();
@@ -331,11 +336,13 @@ function regenerate(index) {
   if (prev) { s.messages.splice(i, 1); persistSessions(); sendMessage(prev.text); }
 }
 function finishStream(result) {
+  if (!state.streaming) return;
   const activities = state.activityLog.slice();
-  const ok = !result || result.ok !== false;
+  const stopped = !!(result && result.stopped);
+  const ok = stopped ? true : (!result || result.ok !== false);
   state.streaming = false;
   state.statusDone = true;
-  state.chatStatus = ok ? '✓ Готово' : '⚠️ Помилка';
+  state.chatStatus = stopped ? '⏹ Зупинено' : (ok ? '✓ Готово' : '⚠️ Помилка');
   const s = activeSession();
   let text = state.streamText.trim();
   if (!text && result && result.ok === false && result.text) {
