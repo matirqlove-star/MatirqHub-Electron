@@ -1865,9 +1865,10 @@ var LiquidGlass = class _LiquidGlass {
     this._hasDynamic = this._detectDynamic();
     this._sortedChildren = this._getSortedChildren();
     this._handleResize();
-    await this.capture.prefetchFontEmbedCSS();
-    await this._captureGlassContent();
-    await this._prewarmStaticCaptures();
+    const _withTimeout = (p, ms, label) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('LiquidGlass timeout: ' + label)), ms))]);
+    try { await _withTimeout(this.capture.prefetchFontEmbedCSS(), 4000, 'font'); } catch (e) { console.warn(e.message || e); }
+    try { await _withTimeout(this._captureGlassContent(), 6000, 'glass-content'); } catch (e) { console.warn(e.message || e); }
+    try { await _withTimeout(this._prewarmStaticCaptures(), 6000, 'prewarm'); } catch (e) { console.warn(e.message || e); }
     window.addEventListener("resize", this._onResize);
     this.root.addEventListener("pointerdown", this._onPointerDown);
     window.addEventListener("pointermove", this._onPointerMove);
