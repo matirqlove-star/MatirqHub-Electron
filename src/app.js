@@ -18,6 +18,7 @@ const state = {
   chatStatus: '',
   activityLog: [],
   statusDone: false,
+  attachedImage: '',
   update: null,
   search: '',
   fusion: { sources: [], components: ['Assets', 'Mekanіка', 'Сюжет', 'Audio', 'UI'], blueprint: '' },
@@ -228,17 +229,23 @@ function renderRightPanel() {
       <div class="rp-welcome"><div class="who">MatirqGPT</div><b>Привіт! 👋</b><p>Я твій AI-помічник у MatirqHub.<br>Чим можу допомогти?</p></div>
       <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-q="Оптимізуй гру">Оптимізувати</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
       <div class="rp-live-status" id="rpStatus">${state.streaming ? escapeHtml(state.chatStatus || '🤔 Думаю...') : ''}</div>
+      ${state.attachedImage ? `<div class="attach-chip" id="attachChip">🖼 ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
       <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">📎</button>
         <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">➤</button></div>
         <div class="composer-tools"><span title="Emoji">☺</span><span title="Зображення">🖼</span><span title="Код">&lt;/&gt;</span><span>···</span></div></div>`;
       $('#rpNew', body).onclick = createChat;
+      const chip = $('#attachChip', body);
+      if (chip) chip.onclick = () => { state.attachedImage = ''; renderRightPanel(); };
       $$('.rp-session', body).forEach(n => n.onclick = () => { state.activeSessionId = n.dataset.id; persistSessions(); renderRightPanel(); });
       $$('[data-q]', body).forEach(b => b.onclick = () => sendMessage(b.dataset.q));
       $('#rpSend', body).onclick = () => {
         const v = $('#rpInput', body).value.trim(); if (v) { $('#rpInput', body).value = ''; sendMessage(v); }
       };
       $('#rpInput', body).onkeydown = e => { if (e.key === 'Enter') $('#rpSend', body).click(); };
-      $('#rpAttach', body).onclick = async () => { const p = await api.pickFile(); if (p) toast('Файл прикріплено: ' + p.split('\\').pop()); };
+      $('#rpAttach', body).onclick = async () => {
+        const p = await api.pickFile();
+        if (p) { state.attachedImage = p; toast('🖼 Зображення прикріплено: ' + p.split('\\').pop()); renderRightPanel(); }
+      };
     }
   };
   el.dataset.tab = 'chats';
@@ -333,7 +340,9 @@ async function sendMessage(text) {
   if (state.route === 'chats') render(); else renderSidebarSessions();
 
   const history = s.messages.slice(-10).map(m => ({ role: m.role, content: m.text }));
-  await api.chat({ text: text.trim(), history, settings: state.settings, imagePath: '' });
+  const imagePath = state.attachedImage;
+  state.attachedImage = '';
+  await api.chat({ text: text.trim(), history, settings: state.settings, imagePath });
 }
 
 /* ------------------------------------------------------------- fusion */
