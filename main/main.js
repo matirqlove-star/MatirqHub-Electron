@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '4.0.2';
+const APP_VERSION = '4.0.3';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
