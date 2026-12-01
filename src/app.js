@@ -28,6 +28,7 @@ const state = {
   statusDone: false,
   attachedImage: '',
   update: null,
+  updateDownloading: false,
   search: '',
   fusion: { sources: [], components: ['Assets', 'Mekanіка', 'Сюжет', 'Audio', 'UI'], blueprint: '' },
   lab: { scan: null, profile: 'Balanced' },
@@ -723,10 +724,9 @@ function bindSettings() {
   $('#testConn').onclick = () => toast(state.settings.useOpencode ? 'Використовується OpenCode CLI (з HTTP fallback у налаштуваннях).' : 'Вкажи OpenAI-compatible endpoint, модель і API ключ.');
   $('#checkUpdate').onclick = async () => {
     $('#updText').textContent = 'Перевіряю...';
-    const r = await api.updateCheck($('#setRepo').value.trim());
-    state.update = r.ok ? r : null;
-    $('#updText').textContent = r.ok ? (r.available ? `Доступне оновлення v${r.version}` : `Актуальна версія v${r.version}`) : r.error;
-    if (r.ok && r.available) $('#tbUpdate').hidden = false;
+    await checkUpdate(false);
+    const r = state.update;
+    $('#updText').textContent = r?.ok ? (r.available ? `Доступне оновлення v${r.version}` : `У вас актуальна версія`) : ($('#updText').textContent || 'Не вдалося перевірити');
   };
   $('#pickWorkDir').onclick = async () => {
     const p = await api.pickFolder();
@@ -758,24 +758,68 @@ function bindSettings() {
 }
 
 /* ------------------------------------------------------------- OTA */
-async function checkUpdate() {
-  const r = await api.updateCheck(state.settings.updateRepo);
-  if (!r.ok) return;
-  state.update = r;
-  if (r.available) {
-    $('#tbUpdate').hidden = false;
-    const mini = $('#updateMini'); mini.hidden = false; mini.textContent = `⬇ Оновлення v${r.version}`;
-    mini.onclick = () => go('settings');
-  }
+async function checkUpdate(silent = true) {
+  try {
+    const r = await api.updateCheck(state.settings.updateRepo);
+    if (!r.ok) { if (!silent) toast('Не вдалося перевірити оновлення: ' + (r.error || '')); return; }
+    state.update = r;
+    const has = !!r.available;
+    $('#tbUpdate').hidden = !has;
+    $('#tbUpdate').textContent = has ? `⬇ Оновити до v${r.version}` : '';
+    const mini = $('#updateMini');
+    const fl = $('#updateFloat');
+    mini.hidden = !has; fl.hidden = !has;
+    if (has) {
+      const html = `<span class="um-title">Вийшло оновлення v${escapeHtml(r.version)}</span><span class="um-sub">Натисни, щоб встановити безпечно</span>`;
+      mini.innerHTML = html;
+      fl.innerHTML = `<span class="uf-title">Вийшло оновлення v${escapeHtml(r.version)}</span><span class="uf-sub">Натисни, щоб завантажити та встановити</span>`;
+      mini.onclick = () => confirmUpdate();
+      fl.onclick = () => confirmUpdate();
+      if (!silent) toast(`Доступне оновлення v${r.version}`);
+    }
+  } catch (e) { if (!silent) toast('Помилка перевірки оновлення'); }
 }
-function doUpdate() {
-  if (!state.update?.asset) return toast('Немає асета оновлення');
+function confirmUpdate() {
+  if (!state.update?.available) return toast('Оновлень немає');
+  if (state.updateDownloading) return toast('Оновлення вже завантажується...');
+  const v = state.update.version || '';
+  modal('Оновлення MatirqHub', `<div style="font-size:13px;color:#cfd3e6;line-height:1.5">Доступна версія <b>v${escapeHtml(v)}</b>.<br><br>Перед встановленням буде завантажено офіційний реліз з GitHub. Під час застосування додаток перезапуститься.</div>`, () => doUpdate());
+}
+async function doUpdate() {
+  if (!state.update?.asset) return toast('Немає файлу оновлення');
+  if (state.updateDownloading) return;
+  state.updateDownloading = true;
+  $('#tbUpdate').disabled = true;
+  $('#tbUpdate').textContent = 'Завантажую 0%';
+  const mini = $('#updateMini'); const fl = $('#updateFloat');
+  if (mini) mini.innerHTML = `<span class="um-title">Завантаження оновлення...</span><span class="um-sub">0%</span>`;
+  if (fl) fl.innerHTML = `<span class="uf-title">Завантаження оновлення...</span><span class="uf-sub">0%</span>`;
   toast('Завантаження оновлення...');
-  api.onUpdateProgress(p => { $('#tbUpdate').textContent = `Завантажую ${p}%`; });
-  api.updateDownload(state.update).then(r => {
-    if (!r.ok) toast('Помилка оновлення: ' + r.error);
-    else toast('Оновлення застосовано, перезапуск...');
+  const off = api.onUpdateProgress(p => {
+    $('#tbUpdate').textContent = `Завантажую ${p}%`;
+    if (mini && !mini.hidden) mini.innerHTML = `<span class="um-title">Завантаження оновлення...</span><span class="um-sub">${p}%</span>`;
+    if (fl && !fl.hidden) fl.innerHTML = `<span class="uf-title">Завантаження оновлення...</span><span class="uf-sub">${p}%</span>`;
   });
+  try {
+    const r = await api.updateDownload(state.update);
+    off?.();
+    state.updateDownloading = false;
+    $('#tbUpdate').disabled = false;
+    if (!r.ok) {
+      $('#tbUpdate').textContent = `⬇ Оновити до v${state.update.version}`;
+      const errHtmlMini = `<span class="um-title">Вийшло оновлення v${escapeHtml(state.update.version)}</span><span class="um-sub">Помилка: натисни для повтору</span>`;
+      const errHtmlFl = `<span class="uf-title">Вийшло оновлення v${escapeHtml(state.update.version)}</span><span class="uf-sub">Помилка: натисни для повтору</span>`;
+      if (mini) mini.innerHTML = errHtmlMini;
+      if (fl) fl.innerHTML = errHtmlFl;
+      return toast('Помилка оновлення: ' + (r.error || 'невідома'));
+    }
+    if (fl) fl.innerHTML = `<span class="uf-title">Оновлення завантажено</span><span class="uf-sub">Застосовую та перезапускаю...</span>`;
+    toast('Оновлення завантажено, застосовую...');
+  } catch (e) {
+    off?.(); state.updateDownloading = false; $('#tbUpdate').disabled = false;
+    if (fl) fl.innerHTML = `<span class="uf-title">Помилка оновлення</span><span class="uf-sub">Натисни для повтору</span>`;
+    toast('Помилка оновлення: ' + (e?.message || e));
+  }
 }
 
 /* ------------------------------------------------------------- command palette */
@@ -814,7 +858,7 @@ async function boot() {
   state.projects = await api.listProjects();
   $('#profileName').textContent = state.settings.playerName || 'slava_gg';
   $('#profileAvatar').textContent = (state.settings.playerName || 'S')[0].toUpperCase();
-  $('#tbUpdate').onclick = doUpdate;
+  $('#tbUpdate').onclick = confirmUpdate;
   $('#premiumBtn').onclick = () => toast('Premium Access доступний у повній версії MatirqHub');
   $('#exitBtn').onclick = () => api.close();
   $('#topPanelBtn').onclick = () => { const sh = $('#shell'); sh.classList.toggle('no-right'); };
