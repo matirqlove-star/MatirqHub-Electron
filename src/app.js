@@ -18,6 +18,11 @@ const state = {
   streamText: '',
   chatStatus: '',
   activityLog: [],
+  agentEvents: [],
+  toolCounts: {},
+  totalTools: 0,
+  expandedDiffs: {},
+  activityAutoScroll: true,
   statusDone: false,
   attachedImage: '',
   update: null,
@@ -31,6 +36,7 @@ const state = {
 const uid = () => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const nowTime = () => new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
 const fmtSize = (b) => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : b > 1e3 ? (b / 1e3).toFixed(0) + ' KB' : b + ' B';
+const shortText = (s, n = 90) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (name, cls = 'icon') => `<img class="${cls}" src="assets/icons/${name}.png" alt="">`;
 const ICON_MAP = { '🤔':'bot','🔍':'search','📖':'projects','⚙️':'settings','▶️':'send','🖼':'image','📁':'folder','✓':'check','⚠️':'warn','⏹':'stop','🧠':'brain','✨':'sparkles','🚀':'rocket','💬':'chat','🎮':'game' };
@@ -51,23 +57,105 @@ function markdown(src) {
   return s;
 }
 
-function activityRow(a) {
-  return `<div class="activity-row"><span class="act-icon">${iconHtml(a.icon || '•')}</span><span class="act-label">${escapeHtml(a.label || '')}</span><span class="act-time">${escapeHtml(a.time || '')}</span></div>`;
+function fileExtIcon(filePath) {
+  const ext = String(filePath || '').split('.').pop().toLowerCase();
+  const map = { py:'py',js:'js',mjs:'js',cjs:'js',ts:'ts',tsx:'ts',jsx:'js',html:'html',htm:'html',css:'css',json:'json',md:'md',cpp:'cpp',cc:'cpp',c:'c',h:'c',hpp:'cpp',cs:'cs',java:'java',go:'default',rs:'default',php:'php',rb:'rb',sh:'sh',bash:'sh',ps1:'sh',bat:'sh',txt:'txt',xml:'xml',yml:'yml',yaml:'yml',svg:'png',png:'png',jpg:'png',jpeg:'png',gif:'png',webp:'png',vue:'js' };
+  return map[ext] || 'default';
+}
+function fileIcon(filePath) {
+  const name = fileExtIcon(filePath);
+  return `<img class="file-icon" src="assets/icons/files/${name}.png" alt="">`;
+}
+function fmtDur(ms) {
+  if (!ms || ms < 1000) return `${Math.max(0, ms || 0)}ms`;
+  const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s/60)}m ${s%60}s`;
+}
+function toolSummary() {
+  const entries = Object.entries(state.toolCounts || {}).filter(([,v]) => v > 0);
+  const names = entries.map(([k,v]) => `${k}${v>1?` ${v}`:''}`).join(', ');
+  return { total: state.totalTools || 0, names, entries };
+}
+function diffHtml(evt) {
+  if (!evt.diff || !evt.diff.lines || !evt.diff.lines.length) return '';
+  const lines = evt.diff.lines.map(l => {
+    const cls = l.t === 'add' ? 'diff-add' : l.t === 'del' ? 'diff-del' : l.t === 'skip' ? 'diff-skip' : 'diff-ctx';
+    const sign = l.t === 'add' ? '+' : l.t === 'del' ? '-' : ' ';
+    return `<div class="diff-line ${cls}"><span class="diff-sign">${sign}</span><span>${escapeHtml(l.s ?? '')}</span></div>`;
+  }).join('');
+  return `<div class="diff-view">${lines}${evt.diff.truncated ? `<div class="diff-line diff-skip"><span class="diff-sign"> </span><span>… diff скорочено</span></div>` : ''}</div>`;
+}
+function agentEventHtml(evt) {
+  const isDone = evt.status === 'done' || evt.status === 'error';
+  const running = evt.status === 'running';
+  const hasDiff = !!(evt.diff && evt.diff.lines && evt.diff.lines.length);
+  const expanded = !!state.expandedDiffs[evt.id];
+  const file = evt.file ? String(evt.file) : '';
+  const shortFile = file ? file.split(/[\\/]/).pop() : '';
+  const diffStats = (evt.added || evt.removed) ? `<span class="diff-stats"><span class="a">+${evt.added||0}</span> <span class="r">-${evt.removed||0}</span></span>` : '';
+  const duration = evt.durationMs ? `<span class="ev-dur">${fmtDur(evt.durationMs)}</span>` : (running ? `<span class="ev-dur live">…</span>` : '');
+  const icon = evt.file ? fileIcon(file) : iconHtml(evt.icon || 'bot');
+  const kind = evt.type === 'Thought' ? 'thought' : (evt.type === 'Error' ? 'error' : '');
+  const label = evt.type === 'Thought' ? `Думка${evt.durationMs ? ' ' + fmtDur(evt.durationMs) : ''}` : escapeHtml(evt.label || evt.tool || evt.type);
+  const sub = evt.type === 'Thought' ? `<div class="ev-sub">${escapeHtml(evt.raw || evt.label || '')}</div>` : (file ? `<div class="ev-sub ev-file" data-open-file="${escapeHtml(file)}">${fileIcon(file)}<span class="ev-path" title="${escapeHtml(file)}">${escapeHtml(shortFile)}</span>${diffStats}</div>` : (evt.raw && evt.raw !== evt.label ? `<div class="ev-sub">${escapeHtml(shortText(evt.raw, 120))}</div>` : ''));
+  return `<div class="agent-event ${kind} ${running?'running':''} ${isDone?'done':''}" data-evt="${escapeHtml(evt.id)}">
+    <div class="ev-main" ${hasDiff ? `data-toggle-diff="${escapeHtml(evt.id)}"` : ''}>
+      <span class="ev-icon">${icon}</span>
+      <div class="ev-body"><div class="ev-title">${evt.type==='Thought'?label:`<span class="ev-tool">${escapeHtml(evt.tool||evt.type)}</span> <span class="ev-label">${escapeHtml(evt.label||'')}</span>`}</div>${sub}</div>
+      <div class="ev-meta">${duration}${hasDiff?`<span class="ev-expand">${expanded?'▾':'▸'}</span>`:''}</div>
+    </div>
+    ${hasDiff && expanded ? diffHtml(evt) : ''}
+  </div>`;
+}
+function activityPanelHtml(events = state.agentEvents, opts = {}) {
+  const { live = false } = opts;
+  const summary = toolSummary();
+  const grouped = [];
+  for (const e of events) {
+    const g = e.group || 'Робота агента';
+    if (!grouped.length || grouped[grouped.length-1].name !== g) grouped.push({ name: g, items: [] });
+    grouped[grouped.length-1].items.push(e);
+  }
+  const groupsHtml = grouped.map(g => `<div class="agent-group"><div class="agent-group-head">${escapeHtml(g.name)}</div>${g.items.map(agentEventHtml).join('')}</div>`).join('');
+  return `<div class="agent-activity ${live?'live':''} ${state.statusDone?'done':''}">
+    <div class="agent-activity-head">
+      <div class="agent-activity-title"><span class="activity-pulse"></span><b>Live Agent Activity</b><span class="agent-total">Використано ${summary.total} раз${summary.total===1?'':'ів'}</span></div>
+      <div class="agent-tools" title="${escapeHtml(summary.names)}">${summary.entries.slice(0,5).map(([k,v])=>`<span class="tool-chip">${escapeHtml(k)} <b>${v}</b></span>`).join('')}${summary.entries.length>5?`<span class="tool-chip">+${summary.entries.length-5}</span>`:''}</div>
+    </div>
+    <div class="agent-activity-body" id="activityBody">${groupsHtml || `<div class="agent-empty">${live?escapeHtml(state.chatStatus||'Думаю...'):'Немає подій'}</div>`}</div>
+  </div>`;
+}
+function bindActivityInteractions(root = document) {
+  $$('.ev-main[data-toggle-diff]', root).forEach(el => el.onclick = (e) => {
+    if (e.target.closest('[data-open-file]')) return;
+    const id = el.dataset.toggleDiff; state.expandedDiffs[id] = !state.expandedDiffs[id]; updateActivityCard();
+  });
+  $$('[data-open-file]', root).forEach(el => el.onclick = async (e) => {
+    e.stopPropagation();
+    const p = el.dataset.openFile;
+    if (p) try { await api.openPath(p); } catch { toast('Не вдалося відкрити файл'); }
+  });
+  const total = root.querySelector('.agent-total');
+  if (total) { total.style.cursor = 'pointer'; total.onclick = () => { const s = toolSummary(); modal('Статистика інструментів', `<div style="display:flex;flex-direction:column;gap:8px">${s.entries.map(([k,v])=>`<div class="kv"><span>${escapeHtml(k)}</span><span>${v}</span></div>`).join('') || '<div class="empty-state">Немає даних</div>'}<div class="kv"><span><b>Всього</b></span><span><b>${s.total}</b></span></div></div>`); }; }
+  const body = $('#activityBody', root);
+  if (body) {
+    body.onscroll = () => { const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40; state.activityAutoScroll = nearBottom; };
+    if (state.activityAutoScroll) body.scrollTop = body.scrollHeight;
+  }
+}
+function activityRow(a) { // legacy fallback
+  const evt = { id:a.id||uid(), type:a.type||'Thought', tool:a.tool||a.type||'Tool', icon:a.icon||'•', label:a.label||'', raw:a.raw||'', time:a.time||'', status:a.status||'done' };
+  return agentEventHtml(evt);
 }
 function updateActivityCard() {
-  const label = $('#activityLabel');
-  if (label) label.textContent = state.chatStatus || 'Думаю...';
-  const steps = $('#activitySteps');
-  if (steps) {
-    steps.innerHTML = state.activityLog.slice(-8).map(activityRow).join('');
-    steps.scrollTop = steps.scrollHeight;
-  }
   const card = $('#activityCard');
-  if (card) card.classList.toggle('done', !!state.statusDone);
+  if (card) {
+    card.outerHTML = `<div id="activityCard">${activityPanelHtml(state.agentEvents, { live: state.streaming || !state.statusDone })}</div>`;
+    bindActivityInteractions($('#activityCard')?.parentElement || document);
+  }
   const rp = $('#rpStatus');
   if (rp) { rp.textContent = state.chatStatus || ''; rp.classList.toggle('done', !!state.statusDone); }
   const sc = $('#chatScroll');
-  if (sc) sc.scrollTop = sc.scrollHeight;
+  if (sc) { const near = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60; if (near) sc.scrollTop = sc.scrollHeight; }
 }
 
 function toast(text) {
@@ -303,9 +391,9 @@ function renderChatPage(c) {
     <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
       <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
       <div class="md">${markdown(m.text)}</div>
-      ${(m.activities && m.activities.length) ? `<div class="activity-trace">${m.activities.map(a => activityRow(a)).join('')}</div>` : ''}
+      ${(m.agentEvents && m.agentEvents.length) ? `<details class="agent-history"><summary>Активність агента · ${m.totalTools || m.agentEvents.length} дій</summary>${activityPanelHtml(m.agentEvents, { live:false })}</details>` : (m.activities && m.activities.length ? `<div class="activity-trace">${m.activities.map(a => activityRow(a)).join('')}</div>` : '')}
       <div class="msg-actions"><button data-copy="${i}">Копіювати</button>${m.role === 'assistant' ? `<button data-regen="${i}">↻ Повторити</button>` : ''}</div></div>`).join('')}
-      ${state.streaming ? `<div class="activity-card" id="activityCard"><div class="activity-head"><span class="activity-pulse"></span><b id="activityLabel">${escapeHtml(state.chatStatus || 'Думаю...')}</b></div><div class="activity-steps" id="activitySteps">${state.activityLog.map(activityRow).join('')}</div></div>
+      ${state.streaming ? `<div id="activityCard">${activityPanelHtml(state.agentEvents, { live: true })}</div>
       <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
     <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
@@ -339,6 +427,7 @@ function renderChatPage(c) {
     navigator.clipboard?.writeText(code); toast('Код скопійовано');
   });
   const sc = $('#chatScroll', c); if (sc) sc.scrollTop = sc.scrollHeight;
+  bindActivityInteractions(c);
 }
 function regenerate(index) {
   const s = activeSession(); if (!s) return;
@@ -351,6 +440,9 @@ function regenerate(index) {
 function finishStream(result) {
   if (!state.streaming) return;
   const activities = state.activityLog.slice();
+  const agentEvents = state.agentEvents.slice();
+  const toolCounts = { ...state.toolCounts };
+  const totalTools = state.totalTools;
   const stopped = !!(result && result.stopped);
   const ok = stopped ? true : (!result || result.ok !== false);
   state.streaming = false;
@@ -362,11 +454,15 @@ function finishStream(result) {
     text = 'Помилка: ' + result.text.replace(/\x1b\[[0-9;]*m/g, '').trim();
   }
   if (s && text) {
-    s.messages.push({ role: 'assistant', text, time: nowTime(), activities });
+    s.messages.push({ role: 'assistant', text, time: nowTime(), activities, agentEvents, toolCounts, totalTools });
     persistSessions();
   }
   state.streamText = '';
   state.activityLog = [];
+  state.agentEvents = [];
+  state.toolCounts = {};
+  state.totalTools = 0;
+  state.expandedDiffs = {};
   if (state.route === 'chats') render(); else if (state.route === 'dashboard') renderRightPanel();
 }
 async function sendMessage(text) {
@@ -379,7 +475,7 @@ async function sendMessage(text) {
   s.messages.push({ role: 'user', text: text.trim(), time: nowTime() });
   s.updated = Date.now(); persistSessions();
   state.streaming = true; state.streamText = ''; state.chatStatus = 'Думаю...';
-  state.activityLog = []; state.statusDone = false;
+  state.activityLog = []; state.agentEvents = []; state.toolCounts = {}; state.totalTools = 0; state.expandedDiffs = {}; state.statusDone = false;
   if (state.route === 'chats') render(); else renderSidebarSessions();
 
   const history = s.messages.slice(-10).map(m => ({ role: m.role, content: m.text }));
@@ -680,6 +776,19 @@ async function boot() {
   });
   $$('.nav-item').forEach(b => b.onclick = () => go(b.dataset.route));
 
+  const pushAgentEvent = (evt, isUpdate = false) => {
+    if (!evt) return;
+    const i = state.agentEvents.findIndex(e => e.id === evt.id);
+    if (i >= 0) state.agentEvents[i] = { ...state.agentEvents[i], ...evt };
+    else if (!isUpdate) state.agentEvents.push(evt);
+    // legacy mirror
+    const a = { icon: evt.icon, label: evt.label, raw: evt.raw, time: evt.time, type: evt.type, tool: evt.tool, id: evt.id, status: evt.status };
+    const last = state.activityLog.at(-1);
+    if (!isUpdate && !(last && last.id === a.id)) state.activityLog.push(a);
+    else if (isUpdate && i >= 0) { const li = state.activityLog.findIndex(x => x.id === a.id); if (li >= 0) state.activityLog[li] = a; }
+    updateActivityCard();
+  };
+
   api.onChatStatus(d => {
     state.chatStatus = d.text;
     if (typeof d.done === 'boolean') state.statusDone = d.done;
@@ -687,18 +796,24 @@ async function boot() {
     if (el) { el.textContent = d.text; el.classList.toggle('done', !!state.statusDone); }
     updateActivityCard();
   });
-  api.onChatActivity(a => {
+  api.onChatActivity(a => { // legacy fallback
+    if (!a || a.id) return;
     const last = state.activityLog.at(-1);
     if (last && last.icon === a.icon && last.label === a.label) return;
     state.activityLog.push(a);
     updateActivityCard();
   });
+  if (api.onChatEvent) api.onChatEvent(evt => pushAgentEvent(evt, false));
+  if (api.onChatEventUpdate) api.onChatEventUpdate(evt => pushAgentEvent(evt, true));
+  if (api.onChatTools) api.onChatTools(d => { state.totalTools = d.total || 0; state.toolCounts = d.counts || {}; updateActivityCard(); });
   api.onChatChunk(d => {
     state.streamText += d.text;
-    const t = $('#streamText'); if (t) { t.innerHTML = markdown(state.streamText); const sc = $('#chatScroll'); if (sc) sc.scrollTop = sc.scrollHeight; }
-    else if (state.route !== 'chats') { /* dashboard: keep status only */ }
+    const t = $('#streamText'); if (t) { t.innerHTML = markdown(state.streamText); const sc = $('#chatScroll'); if (sc) { const near = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60; if (near) sc.scrollTop = sc.scrollHeight; } }
   });
   api.onChatDone((d) => {
+    if (d && Array.isArray(d.events) && d.events.length) state.agentEvents = d.events;
+    if (d && d.toolCounts) state.toolCounts = d.toolCounts;
+    if (d && typeof d.totalTools === 'number') state.totalTools = d.totalTools;
     finishStream(d);
     if (d && d.ok === false && d.text) toast('AI: ' + d.text.slice(0, 160));
     if (d && d.ok === false && state.settings.diagAutoSend && state.settings.diagWebhook) {
