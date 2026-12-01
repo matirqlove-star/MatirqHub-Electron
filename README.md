@@ -1,8 +1,8 @@
-# MatirqHub Electron v5.0.1
+# MatirqHub Electron v5.0.2
 
 Premium Purple AI Gaming Platform (Electron) — sleek UI, smooth animations, local workspace tools.
 
-**Portable release:** https://github.com/matirqlove-star/MatirqHub-Electron/releases/tag/v5.0.1
+**Portable release:** https://github.com/matirqlove-star/MatirqHub-Electron/releases/tag/v5.0.2
 
 ## Run
 
