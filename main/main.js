@@ -84,12 +84,24 @@ function opencodeExe() {
   ];
   return candidates.find(p => fs.existsSync(p)) || null;
 }
+
+// OpenCode must read its config from a real folder (asar is not readable by a spawned exe).
+function opencodeConfigDir() {
+  const dir = path.join(userDir(), 'opencode-config');
+  fs.mkdirSync(dir, { recursive: true });
+  const src = path.join(app.getAppPath(), 'assets', 'opencode.json');
+  const dst = path.join(dir, 'opencode.json');
+  if (fs.existsSync(src) && (!fs.existsSync(dst) || fs.statSync(src).mtimeMs > fs.statSync(dst).mtimeMs)) {
+    fs.copyFileSync(src, dst);
+  }
+  return dir;
+}
 ipcMain.handle('opencode:status', () => ({ installed: !!opencodeExe(), path: opencodeExe() }));
 ipcMain.handle('opencode:models', async () => {
   const exe = opencodeExe();
   if (!exe) return { ok: false, error: 'OpenCode binary not found. Place opencode.exe in assets/bin.' };
   return await new Promise((resolve) => {
-    const c = spawn(exe, ['models'], { cwd: path.join(app.getAppPath(), 'assets'), windowsHide: true });
+    const c = spawn(exe, ['models'], { cwd: opencodeConfigDir(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
     c.stdout.on('data', d => out += d.toString());
     c.stderr.on('data', d => err += d.toString());
@@ -136,18 +148,15 @@ ipcMain.handle('chat:run', async (_e, payload) => {
 
   if (settings.useOpencode && opencodeExe()) {
     sendStatus('🤔 Підключаюсь до OpenCode...');
-    const args = ['run', '--model', settings.opencodeModel || 'opencode/hy4-flash-free'];
-    if (settings.agent) args.push('--agent', settings.agent);
-    if (imagePath) args.push('--file', imagePath);
-    args.push(prompt);
-    return await new Promise((resolve) => {
+    const runOnce = (args) => new Promise((resolve) => {
       const c = spawn(opencodeExe(), args, {
-        cwd: path.join(app.getAppPath(), 'assets'),
+        cwd: opencodeConfigDir(),
         env: { ...process.env },
-        windowsHide: true
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe']
       });
       chatChild = c;
-      let out = '';
+      let out = '', err = '';
       c.stdout.on('data', d => {
         const s = d.toString();
         out += s;
@@ -157,18 +166,22 @@ ipcMain.handle('chat:run', async (_e, payload) => {
         else if (low.includes('run') || low.includes('command')) sendStatus('⚙ Виконую команду...');
         sendChunk(s);
       });
-      c.stderr.on('data', d => sendChunk(d.toString()));
-      c.on('close', code => {
-        chatChild = null;
-        sendDone({ ok: code === 0, text: out, code });
-        resolve({ started: true });
-      });
-      c.on('error', e => {
-        chatChild = null;
-        sendDone({ ok: false, text: e.message });
-        resolve({ started: false, error: e.message });
-      });
+      c.stderr.on('data', d => { err += d.toString(); });
+      c.on('close', code => { chatChild = null; resolve({ code, out, err }); });
+      c.on('error', e => { chatChild = null; resolve({ code: -1, out: '', err: e.message }); });
     });
+
+    const base = ['run', '--model', settings.opencodeModel || 'opencode/hy4-flash-free'];
+    if (imagePath) base.push('--file', imagePath);
+    let r = await runOnce(settings.agent ? [...base, '--agent', settings.agent, prompt] : [...base, prompt]);
+    // Agent config can be missing in a portable build — retry without --agent.
+    if ((r.err + r.out).toLowerCase().includes('agent not found') && settings.agent) {
+      sendStatus('⚙ Повторний запуск без агента...');
+      r = await runOnce([...base, prompt]);
+    }
+    const text = (r.out + (r.err && !r.out ? '\n' + r.err : '')).replace(/\x1b\[[0-9;]*m/g, '').trim();
+    sendDone({ ok: r.code === 0, text, code: r.code });
+    return { started: true };
   }
 
   // OpenAI-compatible HTTP provider
