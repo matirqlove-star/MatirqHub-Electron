@@ -133,9 +133,64 @@ ipcMain.handle('opencode:install', async () => {
 });
 
 // ------------------------------------------------------------------ chat
-function sendStatus(text) { if (win) win.webContents.send('chat:status', { text }); }
+function stripAnsi(s) {
+  return String(s).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
+}
+function sendStatus(text, extra = {}) {
+  if (win) win.webContents.send('chat:status', { text, ...extra });
+}
+function sendActivity(a) {
+  if (!a || !win) return;
+  const item = { icon: a.icon, label: a.label, raw: stripAnsi(a.raw || '').trim(), time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) };
+  win.webContents.send('chat:activity', item);
+}
 function sendChunk(text) { if (win) win.webContents.send('chat:chunk', { text }); }
 function sendDone(payload) { if (win) win.webContents.send('chat:done', payload); }
+
+// Classify OpenCode CLI progress lines into human-readable actions.
+const ACTIVITY_RULES = [
+  [/^\$\s|powershell|cmd\s*\/c|bash|shell|command|terminal|\brun\b|exec|команд|write-output|write-host/, '⚙', 'Виконую команду...'],
+  [/image|png|jpe?g|webp|gif|зображен|picture|vision|screenshot/, '🖼', 'Переглядаю зображення...'],
+  [/web|fetch|http|internet|мереж|browse|url|search engine/, '🌐', 'Звертаюсь до мережі...'],
+  [/search|grep|glob|find|locate|пошук|шукаю/, '🔎', 'Шукаю...'],
+  [/read|open|cat |file|файл|читаю|directory|folder|папк/, '📄', 'Читаю файл...'],
+  [/\b(write|edit|patch|save|create)\b|записую|редагую|створюю/, '✏️', 'Редагую файл...'],
+  [/tool|function_call|calling/, '🧰', 'Використовую інструмент...'],
+  [/step|крок|\[\d+\/\d+\]/, '🔄', 'Виконую крок...'],
+  [/agent|thinking|reason|думаю|аналіз|analyz/, '🤔', 'Думаю...']
+];
+function classifyRules(text, raw) {
+  const low = String(text).toLowerCase();
+  for (const [re, icon, label] of ACTIVITY_RULES) {
+    if (re.test(low)) return { icon, label, raw };
+  }
+  return null;
+}
+function classifyActivity(raw) {
+  const clean = stripAnsi(raw).trim();
+  if (!clean) return null;
+  if (clean.startsWith('>')) {
+    const body = clean.replace(/^>\s*/, '').trim();
+    if (/·|hy4|flash|model|agent|matirq-/i.test(body)) return { icon: '💭', label: 'Думаю...', raw: clean };
+    const special = classifyRules(body, clean);
+    if (special) return special;
+    const short = body.length > 72 ? body.slice(0, 72) + '…' : body;
+    return { icon: '💭', label: short || 'Думаю...', raw: clean };
+  }
+  return classifyRules(clean, clean);
+}
+
+function lineSink(onLine) {
+  let buf = '';
+  return (chunk) => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      onLine(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+    }
+  };
+}
 
 ipcMain.handle('chat:run', async (_e, payload) => {
   if (chatChild) chatChild.kill();
@@ -148,6 +203,8 @@ ipcMain.handle('chat:run', async (_e, payload) => {
 
   if (settings.useOpencode && opencodeExe()) {
     sendStatus('🤔 Підключаюсь до OpenCode...');
+    sendActivity({ icon: '🤔', label: 'Підключаюсь до моделі...', raw: settings.opencodeModel || '' });
+    if (imagePath) sendActivity({ icon: '🖼', label: 'Переглядаю зображення...', raw: imagePath });
     const runOnce = (args) => new Promise((resolve) => {
       const c = spawn(opencodeExe(), args, {
         cwd: opencodeConfigDir(),
@@ -156,17 +213,31 @@ ipcMain.handle('chat:run', async (_e, payload) => {
         stdio: ['ignore', 'pipe', 'pipe']
       });
       chatChild = c;
-      let out = '', err = '';
+      let out = '', err = '', lastActivity = '', answerStarted = false;
+      const emit = (a) => {
+        if (!a || a.label === lastActivity) return;
+        lastActivity = a.label;
+        sendActivity(a);
+        sendStatus(`${a.icon} ${a.label}`);
+      };
+      const outLines = lineSink(line => {
+        const clean = stripAnsi(line).trim();
+        if (!clean) return;
+        if (clean.startsWith('>')) { emit(classifyActivity(line)); return; }
+        if (!answerStarted) { answerStarted = true; emit({ icon: '✍️', label: 'Формулюю відповідь...', raw: line }); }
+      });
+      const errLines = lineSink(line => { const a = classifyActivity(line); if (a) emit(a); });
       c.stdout.on('data', d => {
         const s = d.toString();
         out += s;
-        const low = s.toLowerCase();
-        if (low.includes('search')) sendStatus('🔎 Шукаю...');
-        else if (low.includes('read') || low.includes('file')) sendStatus('📄 Читаю файл...');
-        else if (low.includes('run') || low.includes('command')) sendStatus('⚙ Виконую команду...');
+        outLines(s);
         sendChunk(s);
       });
-      c.stderr.on('data', d => { err += d.toString(); });
+      c.stderr.on('data', d => {
+        const s = d.toString();
+        err += s;
+        errLines(s);
+      });
       c.on('close', code => { chatChild = null; resolve({ code, out, err }); });
       c.on('error', e => { chatChild = null; resolve({ code: -1, out: '', err: e.message }); });
     });
@@ -177,15 +248,18 @@ ipcMain.handle('chat:run', async (_e, payload) => {
     // Agent config can be missing in a portable build — retry without --agent.
     if ((r.err + r.out).toLowerCase().includes('agent not found') && settings.agent) {
       sendStatus('⚙ Повторний запуск без агента...');
+      sendActivity({ icon: '⚙', label: 'Повторний запуск без агента...', raw: '' });
       r = await runOnce([...base, prompt]);
     }
     const text = (r.out + (r.err && !r.out ? '\n' + r.err : '')).replace(/\x1b\[[0-9;]*m/g, '').trim();
+    sendStatus(r.code === 0 ? '✓ Завершено' : '⚠️ Помилка', { done: true, ok: r.code === 0 });
     sendDone({ ok: r.code === 0, text, code: r.code });
     return { started: true };
   }
 
   // OpenAI-compatible HTTP provider
   sendStatus('🤔 Думаю...');
+  sendActivity({ icon: '🤔', label: 'Підключаюсь до моделі...', raw: settings.model || '' });
   const endpoint = String(settings.endpoint || '').trim().replace(/\/$/, '');
   const url = endpoint.endsWith('/chat/completions') ? endpoint : `${endpoint}/chat/completions`;
   const body = JSON.stringify({
@@ -203,7 +277,7 @@ ipcMain.handle('chat:run', async (_e, payload) => {
         'Authorization': `Bearer ${settings.key || ''}`
       }
     }, res => {
-      let buf = '';
+      let buf = '', answerStarted = false;
       res.on('data', d => {
         buf += d.toString();
         let idx;
@@ -215,13 +289,29 @@ ipcMain.handle('chat:run', async (_e, payload) => {
           try {
             const j = JSON.parse(raw);
             const delta = j.choices?.[0]?.delta?.content || '';
-            if (delta) { sendChunk(delta); sendStatus('✍️ Генерую відповідь...'); }
+            if (delta) {
+              sendChunk(delta);
+              if (!answerStarted) {
+                answerStarted = true;
+                sendActivity({ icon: '✍️', label: 'Генерую відповідь...', raw: '' });
+                sendStatus('✍️ Генерую відповідь...');
+              }
+            }
           } catch {}
         }
       });
-      res.on('end', () => { sendDone({ ok: res.statusCode < 400, code: res.statusCode }); resolve({ started: true }); });
+      res.on('end', () => {
+        const ok = res.statusCode < 400;
+        sendStatus(ok ? '✓ Завершено' : '⚠️ Помилка', { done: true, ok });
+        sendDone({ ok, code: res.statusCode });
+        resolve({ started: true });
+      });
     });
-    req.on('error', e => { sendDone({ ok: false, text: e.message }); resolve({ started: false, error: e.message }); });
+    req.on('error', e => {
+      sendStatus('⚠️ Помилка', { done: true, ok: false });
+      sendDone({ ok: false, text: e.message });
+      resolve({ started: false, error: e.message });
+    });
     req.write(body); req.end();
   });
 });
