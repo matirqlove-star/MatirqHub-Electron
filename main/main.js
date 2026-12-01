@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '5.1.2';
+const APP_VERSION = '5.1.3';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -577,6 +577,24 @@ ipcMain.handle('diag:send', async (_e, payload = {}) => {
     pushLog('info', 'diag-send-ok');
     return { ok: true };
   } catch (e) { pushLog('error', 'diag-send-fail', e.message); return { ok: false, error: e.message }; }
+});
+
+ipcMain.handle('system:stats', async () => {
+  try {
+    const mem = process.getSystemMemoryInfo ? await process.getSystemMemoryInfo() : null;
+    const total = mem ? mem.total * 1024 : os.totalmem();
+    const free = mem ? mem.free * 1024 : os.freemem();
+    const used = Math.max(0, total - free);
+    const cpu = process.getCPUUsage ? process.getCPUUsage() : null;
+    return {
+      ok: true,
+      cpuPercent: cpu ? Math.round((cpu.percentCPUUsage || 0)) : null,
+      memUsed: used, memTotal: total,
+      uptimeSec: Math.round(os.uptime()),
+      appUptimeSec: Math.round(process.uptime()),
+      platform: process.platform,
+    };
+  } catch (e) { return { ok: false, error: e.message }; }
 });
 
 // ------------------------------------------------------------------ updates
