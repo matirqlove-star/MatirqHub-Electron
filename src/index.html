@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MatirqHub — Premium AI Gaming Platform</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https: http:">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Custom title bar -->
+    <header id="titlebar">
+      <div class="menu-row">
+        <span>Application</span><span>Workspace</span><span>View</span><span>Window</span>
+      </div>
+      <div class="breadcrumb" id="breadcrumb">project / MatirqGPT Chat</div>
+      <div class="titlebar-actions">
+        <button class="tb-update" id="tbUpdate" hidden>➜ Restart to Update</button>
+        <button class="tb-icon" id="tbNotify" title="Уведомления">🔔<span class="badge" id="notifyBadge">3</span></button>
+        <button class="tb-icon" title="Discord">🎮</button>
+        <span class="win-controls">
+          <button id="winMin" title="Minimize">─</button>
+          <button id="winMax" title="Maximize">□</button>
+          <button id="winClose" title="Close">✕</button>
+        </span>
+      </div>
+    </header>
+
+    <div id="shell">
+      <!-- Left sidebar -->
+      <aside id="sidebar">
+        <div class="brand" data-route="dashboard">
+          <div class="brand-mark"><svg viewBox="0 0 40 40"><path d="M4 7 L18 27 L20 15 L24 22 L36 7 L31 7 L20 22 L18 12 L14 7 Z" fill="url(#bg1)"/><defs><linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a970ff"/><stop offset="1" stop-color="#7138ff"/></linearGradient></defs></svg></div>
+          <div><div class="brand-name">MatirqHub</div><div class="brand-sub">Game • AI • More</div></div>
+        </div>
+
+        <nav id="nav">
+          <button class="nav-item active" data-route="dashboard"><span class="ni">🏠</span><span>Главная</span></button>
+          <button class="nav-item" data-route="chats"><span class="ni">💬</span><span>Чаты</span><span class="nav-count" id="chatCount">3</span></button>
+          <button class="nav-item" data-route="fusion"><span class="ni">🧬</span><span>Game Fusion</span></button>
+          <button class="nav-item" data-route="decompiler"><span class="ni">🧩</span><span>Декомпилятор</span></button>
+          <button class="nav-item" data-route="optimization"><span class="ni">⚡</span><span>Оптимізація</span></button>
+          <button class="nav-item" data-route="reduce"><span class="ni">🗜</span><span>Сжатие игры</span></button>
+          <button class="nav-item" data-route="graphics"><span class="ni">◆</span><span>Улучшение графики</span></button>
+          <button class="nav-item" data-route="projects"><span class="ni">📁</span><span>Проекты</span></button>
+          <button class="nav-item" data-route="profile"><span class="ni">👤</span><span>Профиль</span></button>
+          <button class="nav-item" data-route="settings"><span class="ni">⚙</span><span>Настройки</span></button>
+        </nav>
+
+        <button class="new-chat" id="newChatBtn">+ Новый чат</button>
+
+        <div class="sidebar-list">
+          <div class="list-head"><span>Чаты</span><span id="sessionCount">1</span></div>
+          <div id="sidebarSessions"></div>
+        </div>
+
+        <div class="sidebar-bottom">
+          <div class="premium-card">
+            <div class="premium-top"><span class="crown">♛</span><b>Premium Access</b></div>
+            <p>Больше возможностей и приоритетный доступ</p>
+            <button id="premiumBtn">Улучшить</button>
+          </div>
+          <button class="update-mini" id="updateMini" hidden></button>
+          <div class="profile-mini">
+            <div class="avatar" id="profileAvatar">S</div>
+            <div class="profile-info"><b id="profileName">slava_gg</b><span><i class="onlinedot"></i> Онлайн</span></div>
+            <button class="exit-btn" id="exitBtn" title="Выйти">⏻</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center workspace -->
+      <main id="workspace">
+        <div id="topbar">
+          <div class="global-search"><span>⌕</span><input id="globalSearch" placeholder="Поиск по MatirqHub... (Ctrl + K)"></div>
+          <div class="topbar-right"><span class="top-hint">⏵</span><button class="top-icon" id="topPanelBtn">▣</button><button class="top-icon" id="topMoreBtn">▢</button></div>
+        </div>
+        <div id="content"></div>
+      </main>
+
+      <!-- Right AI panel -->
+      <aside id="rightPanel"></aside>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="modalRoot"></div>
+  <script src="app.js"></script>
+</body>
+</html>
