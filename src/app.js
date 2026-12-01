@@ -396,7 +396,7 @@ function renderRightPanel() {
       ${state.attachedImage ? `<div class="attach-chip" id="attachChip">${icon('image','icon sm')} ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
       <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">${icon('attach','icon sm')}</button>
         <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">${icon('send','icon sm')}</button></div>
-        <div class="composer-tools">${modelPickerHtml('rp')}<span title="Зображення">${icon('image','icon sm')}</span><span title="Код">${icon('code','icon sm')}</span></div></div>`;
+        <div class="composer-tools">${modelPickerHtml('rp')}<button class="tpl-btn sm" id="tplBtnRp" title="Шаблони">${icon('sparkles','icon sm')}</button><span title="Зображення">${icon('image','icon sm')}</span><span title="Код">${icon('code','icon sm')}</span></div></div>`;
       $('#rpNew', body).onclick = createChat;
       const chip = $('#attachChip', body);
       if (chip) chip.onclick = () => { state.attachedImage = ''; renderRightPanel(); };
@@ -421,6 +421,8 @@ function renderRightPanel() {
         if (p) { state.attachedImage = p; toast('Зображення прикріплено: ' + p.split('\\').pop()); renderRightPanel(); }
       };
       bindModelPicker(body, 'rp');
+      const tplBtnRp = $('#tplBtnRp', body);
+      if (tplBtnRp) tplBtnRp.onclick = (e) => { e.stopPropagation(); toggleTplMenu('tplBtnRp', 'rpInput'); };
     }
   };
   el.dataset.tab = 'chats';
@@ -436,6 +438,47 @@ function createChat() {
   state.activeSessionId = s.id; persistSessions();
   if (state.route === 'chats') render(); else { go('chats'); }
   toast('Створено новий чат');
+}
+
+/* ------------------------------------------------------------- prompt templates */
+const PROMPT_TEMPLATES = [
+  { icon: 'sparkles', label: 'Поясни код', text: 'Поясни цей код просто і коротко: що він робить, як працює, і де можливі проблеми.' },
+  { icon: 'search', label: 'Знайди баг', text: 'Знайди можливі баги, edge-cases і проблеми безпеки в цьому коді. Запропонуй конкретні фікси.' },
+  { icon: 'code', label: 'Рефакторинг', text: 'Зроби рефакторинг цього коду: покращ читабельність, структуру і назви, без зміни поведінки.' },
+  { icon: 'file', label: 'Напиши тести', text: 'Напиши тести для цього коду. Покрий основні сценарії та edge-cases.' },
+  { icon: 'rocket', label: 'Оптимізуй', text: 'Оптимізуй цей код за продуктивністю та простотою. Поясни, що саме змінилось.' },
+  { icon: 'chat', label: 'Зроби коміт-меседж', text: 'Подивись на зміни в робочій папці та запропонуй короткий, зрозумілий commit message.' },
+];
+function closeTplMenu() { document.getElementById('tplMenu')?.remove(); }
+function toggleTplMenu(anchorId, inputId) {
+  const existing = document.getElementById('tplMenu');
+  if (existing) { existing.remove(); if (existing.dataset.anchor === anchorId) return; }
+  const anchor = document.getElementById(anchorId);
+  const input = document.getElementById(inputId);
+  if (!anchor || !input) return;
+  const menu = document.createElement('div');
+  menu.id = 'tplMenu'; menu.className = 'tpl-menu'; menu.dataset.anchor = anchorId;
+  menu.innerHTML = `<div class="tpl-menu-head">Шаблони промптів</div>` + PROMPT_TEMPLATES.map((t, i) =>
+    `<button class="tpl-item" data-tpl="${i}"><span class="tpl-ic">${iconHtml(t.icon)}</span><span class="tpl-lbl">${escapeHtml(t.label)}</span></button>`
+  ).join('');
+  document.body.appendChild(menu);
+  const r = anchor.getBoundingClientRect();
+  const mw = 280;
+  menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.left)) + 'px';
+  menu.style.bottom = Math.max(8, window.innerHeight - r.top + 8) + 'px';
+  menu.querySelectorAll('[data-tpl]').forEach(btn => btn.onclick = (e) => {
+    e.stopPropagation();
+    const t = PROMPT_TEMPLATES[+btn.dataset.tpl];
+    if (!t) return;
+    const inp = document.getElementById(inputId);
+    if (inp) { inp.value = t.text; inp.focus(); inp.selectionStart = inp.selectionEnd = inp.value.length; }
+    closeTplMenu();
+  });
+  setTimeout(() => document.addEventListener('click', function onDoc(ev) {
+    if (!document.getElementById('tplMenu')) { document.removeEventListener('click', onDoc); return; }
+    if (ev.target.closest('#tplMenu') || ev.target.closest('#' + anchorId)) return;
+    closeTplMenu(); document.removeEventListener('click', onDoc);
+  }), 0);
 }
 
 /* ------------------------------------------------------------- chat */
@@ -455,7 +498,7 @@ function renderChatPage(c) {
       <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
     <div class="chat-composer-wrap">
-      <div class="chat-composer-bar">${modelPickerHtml('chat')}<span class="composer-hint">OpenCode модель · можна змінити під час діалогу</span></div>
+      <div class="chat-composer-bar">${modelPickerHtml('chat')}<span class="composer-hint">OpenCode модель · можна змінити під час діалогу</span><button class="tpl-btn" id="tplBtnChat" title="Шаблони промптів">${icon('sparkles','icon sm')} Шаблони</button></div>
       <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
       <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? 'Працюю...' : icon('send','icon sm') + ' Надіслати'}</button></div>
     </div></div>`;
@@ -477,6 +520,8 @@ function renderChatPage(c) {
     toast('Робочу папку обрано: ' + p.split(/[\\/]/).pop());
     if (state.route === 'chats') render();
   };
+  const tplBtnChat = $('#tplBtnChat', c);
+  if (tplBtnChat) tplBtnChat.onclick = (e) => { e.stopPropagation(); toggleTplMenu('tplBtnChat', 'chatInput'); };
   $$('[data-copy]', c).forEach(b => b.onclick = () => {
     const m = activeSession()?.messages[+b.dataset.copy];
     navigator.clipboard?.writeText(m?.text || '');
@@ -850,6 +895,26 @@ function openPalette() { palette.open=true; palette.idx=0; $('#cmdkOverlay').cla
 function closePalette() { palette.open=false; $('#cmdkOverlay').classList.remove('open'); }
 function runPalette(i=palette.idx) { const it = palette.items[i]; if(!it) return; closePalette(); it.run(); }
 
+/* ------------------------------------------------------------- system hud */
+function fmtBytes(b) { const gb = b / 1073741824; return gb >= 10 ? gb.toFixed(0) + 'G' : gb.toFixed(1) + 'G'; }
+async function refreshSystemHud() {
+  try {
+    const r = await api.systemStats();
+    if (!r?.ok) return;
+    const cpu = Math.max(0, Math.min(100, Math.round(r.cpuPercent ?? 0)));
+    const memPct = r.memTotal ? Math.max(0, Math.min(100, Math.round((r.memUsed / r.memTotal) * 100))) : 0;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const bar = (id, v) => { const el = document.getElementById(id); if (el) el.style.width = v + '%'; };
+    set('sysCpu', (r.cpuPercent == null ? '--' : cpu) + '%');
+    set('sysRam', r.memTotal ? fmtBytes(r.memUsed) : '--');
+    bar('sysCpuBar', r.cpuPercent == null ? 0 : cpu);
+    bar('sysRamBar', memPct);
+    set('sysHudTime', new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }));
+    const hud = document.getElementById('sysHud');
+    if (hud) hud.title = `CPU ${r.cpuPercent == null ? 'n/a' : cpu + '%'} · RAM ${fmtBytes(r.memUsed)} / ${fmtBytes(r.memTotal)} · Uptime ${Math.floor((r.uptimeSec||0)/3600)}h`;
+  } catch {}
+}
+
 /* ------------------------------------------------------------- boot */
 async function boot() {
   state.settings = await api.getSettings();
@@ -929,6 +994,8 @@ async function boot() {
   go('dashboard');
   checkUpdate();
   loadOcModels().catch(()=>{});
+  refreshSystemHud();
   setInterval(() => { const c=$('#pulseClock'); if(c) c.textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}); }, 10000);
+  setInterval(refreshSystemHud, 5000);
 }
 boot();
