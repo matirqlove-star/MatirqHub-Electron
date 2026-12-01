@@ -396,3 +396,53 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 @media (prefers-reduced-motion: reduce){
   .page-enter > *, .brand-mark, .nav-item::after, .btn::after, .send-btn::after, .cta::after, .rp-new::after, .new-chat::after{animation:none!important;transition:none!important}
 }
+
+/* Live Agent Activity v2 */
+.agent-activity{margin:0 0 8px 0;border:1px solid rgba(190,160,255,.22);border-radius:14px;background:linear-gradient(145deg,rgba(168,85,255,.12),rgba(255,255,255,.04));backdrop-filter:blur(14px) saturate(135%);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 10px 28px rgba(0,0,0,.14);overflow:hidden}
+.agent-activity.live{border-color:rgba(190,160,255,.30)}
+.agent-activity-head{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:8px}
+.agent-activity-title{display:flex;align-items:center;gap:8px;font-size:12px;color:#ece6ff}
+.agent-activity-title b{font-weight:600}
+.agent-total{margin-left:auto;font-size:10.5px;color:#b9bfd4;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);padding:2px 8px;border-radius:999px}
+.agent-tools{display:flex;gap:6px;flex-wrap:wrap}
+.tool-chip{font-size:10px;color:#d8dcef;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);padding:2px 8px;border-radius:999px}
+.tool-chip b{color:#fff;margin-left:3px}
+.agent-activity-body{max-height:280px;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
+.agent-group{display:flex;flex-direction:column;gap:4px}
+.agent-group-head{font-size:10px;color:#9aa1b8;text-transform:uppercase;letter-spacing:.05em;padding:2px 4px}
+.agent-event{border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.025);border-radius:10px;overflow:hidden}
+.agent-event.running{border-color:rgba(190,160,255,.24);background:rgba(168,85,255,.08)}
+.agent-event.thought{background:rgba(255,255,255,.02)}
+.agent-event.error{border-color:rgba(255,120,120,.25);background:rgba(255,80,80,.06)}
+.ev-main{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;cursor:default}
+.ev-main[data-toggle-diff]{cursor:pointer}
+.ev-main[data-toggle-diff]:hover{background:rgba(255,255,255,.03)}
+.ev-icon{width:20px;height:20px;display:grid;place-items:center;flex:none;margin-top:1px}
+.ev-icon img,.file-icon{width:16px;height:16px;object-fit:contain;display:block}
+.ev-body{flex:1;min-width:0}
+.ev-title{font-size:12px;color:#e8ebf7;line-height:1.35}
+.ev-tool{font-size:10px;color:#d2baff;background:rgba(168,85,255,.14);border:1px solid rgba(190,160,255,.18);padding:1px 6px;border-radius:6px;margin-right:4px}
+.ev-label{color:#e8ebf7}
+.ev-sub{font-size:11px;color:#9ca3bb;margin-top:3px;line-height:1.35;word-break:break-word}
+.ev-file{display:flex;align-items:center;gap:6px;cursor:pointer}
+.ev-file:hover .ev-path{text-decoration:underline;color:#dcdfff}
+.ev-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
+.diff-stats{margin-left:auto;display:flex;gap:6px;font-size:11px;font-weight:600;flex:none}
+.diff-stats .a{color:#7ee3be}.diff-stats .r{color:#ff8f9f}
+.ev-meta{display:flex;align-items:center;gap:8px;color:#9097b0;font-size:10px;flex:none}
+.ev-dur.live{color:#cdb8ff}
+.ev-expand{color:#a9b0c8;font-size:11px}
+.diff-view{border-top:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.16);padding:6px 0;font-family:Consolas,"Cascadia Code",monospace;font-size:11px;line-height:1.5;max-height:220px;overflow:auto}
+.diff-line{display:flex;gap:10px;padding:0 10px;white-space:pre-wrap;word-break:break-word}
+.diff-sign{width:12px;flex:none;color:#8890a8}
+.diff-add{background:rgba(52,211,153,.08);color:#bff0d8}
+.diff-del{background:rgba(255,107,136,.08);color:#ffc0ca}
+.diff-ctx{color:#b8bfd3}
+.diff-skip{color:#8088a2;font-style:italic}
+.agent-history{margin-top:8px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.02);overflow:hidden}
+.agent-history summary{cursor:pointer;padding:8px 10px;font-size:11px;color:#bcc3d8;user-select:none}
+.agent-history[open] summary{border-bottom:1px solid rgba(255,255,255,.06)}
+.agent-history .agent-activity{margin:0;border:none;border-radius:0;background:transparent;box-shadow:none}
+.agent-history .agent-activity-body{max-height:260px}
+.agent-empty{font-size:11px;color:#949bb2;padding:8px}
+@media (max-width:900px){.ev-path{max-width:160px}.agent-activity-body{max-height:220px}}
