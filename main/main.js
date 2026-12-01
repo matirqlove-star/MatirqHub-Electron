@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '5.0.5';
+const APP_VERSION = '5.1.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -154,49 +154,192 @@ ipcMain.handle('opencode:install', async () => {
 function stripAnsi(s) {
   return String(s).replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '');
 }
+function shortText(s, n = 90) { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function nowIso() { return new Date().toISOString(); }
+function nowClock() { return new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+
+function simpleDiff(before, after, maxLines = 120) {
+  const a = String(before || '').replace(/\r\n/g, '\n').split('\n');
+  const b = String(after || '').replace(/\r\n/g, '\n').split('\n');
+  if (a.length === 1 && a[0] === '' && b.length === 1 && b[0] === '') return { added: 0, removed: 0, lines: [] };
+  // Simple LCS diff (small files/changes are common)
+  const m = a.length, n = b.length;
+  const max = 6000;
+  if (m * n > max * max) {
+    let added = 0, removed = 0; const lines = [];
+    const common = Math.min(m, n);
+    for (let i = 0; i < common; i++) { if (a[i] === b[i]) lines.push({ t: 'ctx', s: a[i] }); else { removed++; added++; lines.push({ t: 'del', s: a[i] }); lines.push({ t: 'add', s: b[i] }); } }
+    for (let i = common; i < m; i++) { removed++; lines.push({ t: 'del', s: a[i] }); }
+    for (let i = common; i < n; i++) { added++; lines.push({ t: 'add', s: b[i] }); }
+    return { added, removed, lines: lines.slice(0, maxLines), truncated: lines.length > maxLines };
+  }
+  const dp = Array(m + 1).fill(null).map(() => Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const lines = []; let i = 0, j = 0, added = 0, removed = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) { lines.push({ t: 'ctx', s: a[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { lines.push({ t: 'del', s: a[i] }); removed++; i++; }
+    else { lines.push({ t: 'add', s: b[j] }); added++; j++; }
+  }
+  while (i < m) { lines.push({ t: 'del', s: a[i] }); removed++; i++; }
+  while (j < n) { lines.push({ t: 'add', s: b[j] }); added++; j++; }
+  // Compact context: keep lines around changes
+  const keep = new Set();
+  for (let k = 0; k < lines.length; k++) if (lines[k].t !== 'ctx') for (let d = -2; d <= 2; d++) if (k + d >= 0 && k + d < lines.length) keep.add(k + d);
+  const compact = [];
+  let skipped = false;
+  for (let k = 0; k < lines.length; k++) {
+    if (keep.has(k)) { compact.push(lines[k]); skipped = false; }
+    else if (!skipped) { compact.push({ t: 'skip', s: '…' }); skipped = true; }
+  }
+  return { added, removed, lines: compact.slice(0, maxLines), truncated: compact.length > maxLines };
+}
+
+function extractPath(raw) {
+  const s = stripAnsi(raw || '');
+  const m = s.match(/([A-Za-z]:\\[^\s"'<>|]+|\.?[\\/][\w.\-\\/\\ ]+\.\w{1,10}|\b[\w.\-\\/]+\.(?:js|ts|tsx|jsx|css|html|json|md|py|cpp|c|h|cs|java|go|rs|php|rb|sh|ps1|bat|yml|yaml|xml|svg|png|jpg)\b)/i);
+  if (!m) return '';
+  let p = m[1].replace(/[),.;]+$/, '');
+  try { if (p.length > 2 && !/^[A-Za-z]:\\/.test(p)) p = path.resolve(p); } catch {}
+  return p;
+}
+
+const runTrackers = new Map();
+function createRunTracker(runId) {
+  const t = {
+    runId, events: [], toolCounts: {}, total: 0, fileSnapshots: new Map(), groups: [], currentGroup: null,
+  };
+  runTrackers.set(runId, t);
+  return t;
+}
+function getTracker(runId = activeChatRunId) { return runTrackers.get(runId); }
+function finishEvent(evt, status = 'done', patch = {}) {
+  if (!evt || evt.status === 'done' || evt.status === 'error') return evt;
+  evt.status = status;
+  evt.end = nowIso();
+  evt.durationMs = Math.max(0, Date.parse(evt.end) - Date.parse(evt.start));
+  Object.assign(evt, patch);
+  if (runIdIsActive(evt.runId)) win.webContents.send('chat:event:update', { ...evt });
+  return evt;
+}
+function runIdIsActive(runId) { return runId === chatRunId && !!win; }
+function snapshotFile(tracker, file) {
+  if (!tracker || !file) return;
+  try {
+    const p = path.resolve(file);
+    if (!fs.existsSync(p) || !fs.statSync(p).isFile()) { if (!tracker.fileSnapshots.has(p)) tracker.fileSnapshots.set(p, { before: '', existed: false }); return; }
+    if (tracker.fileSnapshots.has(p)) return;
+    const buf = fs.readFileSync(p);
+    if (buf.length > 300000) return;
+    tracker.fileSnapshots.set(p, { before: buf.toString('utf8'), existed: true });
+  } catch {}
+}
+function finalizeFileDiff(tracker, evt) {
+  if (!tracker || !evt || !evt.file) return;
+  try {
+    const p = path.resolve(evt.file);
+    const snap = tracker.fileSnapshots.get(p);
+    const afterExists = fs.existsSync(p) && fs.statSync(p).isFile();
+    const after = afterExists ? fs.readFileSync(p, 'utf8') : '';
+    if (after.length > 300000) return;
+    const before = snap ? snap.before : (evt.type === 'Write' ? '' : after);
+    if (before === after && evt.type !== 'Write') return;
+    const d = simpleDiff(before, after);
+    evt.diff = d; evt.added = d.added; evt.removed = d.removed; evt.file = p;
+    tracker.fileSnapshots.set(p, { before: after, existed: afterExists });
+    if (runIdIsActive(evt.runId)) win.webContents.send('chat:event:update', { ...evt });
+  } catch {}
+}
+
+function emitEvent(runId, base) {
+  if (!runIdIsActive(runId)) return null;
+  const tracker = getTracker(runId) || createRunTracker(runId);
+  const evt = {
+    id: 'evt_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+    runId, start: nowIso(), end: null, durationMs: 0, status: 'running',
+    type: 'Thought', tool: 'Thought', label: '', raw: '', params: {}, result: null,
+    file: null, diff: null, added: 0, removed: 0, error: null, group: tracker.currentGroup || 'Робота агента',
+    ...base,
+  };
+  evt.label = String(evt.label || evt.tool || evt.type || 'Подія');
+  evt.raw = stripAnsi(evt.raw || '').trim();
+  evt.time = nowClock();
+  if (evt.file) evt.file = path.resolve(evt.file);
+  // group heuristic
+  const g = /Grep|Read|Search/.test(evt.type) ? 'Аналіз' : /Edit|Write/.test(evt.type) ? 'Зміни' : /Shell|Build|Test/.test(evt.type) ? 'Виконання' : /Error/.test(evt.type) ? 'Помилки' : 'Думка / План';
+  evt.group = evt.group && evt.group !== 'Робота агента' ? evt.group : g;
+  tracker.currentGroup = evt.group;
+  // finish previous running thoughts
+  for (const p of tracker.events) if (p !== evt && p.status === 'running' && p.type === 'Thought') finishEvent(p, 'done');
+  if ((evt.type === 'Edit' || evt.type === 'Write') && evt.file) snapshotFile(tracker, evt.file);
+  tracker.events.push(evt);
+  tracker.total++;
+  tracker.toolCounts[evt.tool] = (tracker.toolCounts[evt.tool] || 0) + 1;
+  win.webContents.send('chat:event', { ...evt });
+  win.webContents.send('chat:tools', { total: tracker.total, counts: { ...tracker.toolCounts } });
+  win.webContents.send('chat:activity', { icon: evt.icon || '•', label: evt.label, raw: evt.raw, time: evt.time, type: evt.type, tool: evt.tool, id: evt.id });
+  if ((evt.type === 'Edit' || evt.type === 'Write') && evt.file) setTimeout(() => finalizeFileDiff(tracker, evt), 800);
+  return evt;
+}
+
 function sendStatus(text, extra = {}, runId = activeChatRunId) {
   if (runId !== chatRunId || !win) return;
   win.webContents.send('chat:status', { text, ...extra });
 }
 function sendActivity(a, runId = activeChatRunId) {
-  if (runId !== chatRunId || !a || !win) return;
-  const item = { icon: a.icon, label: a.label, raw: stripAnsi(a.raw || '').trim(), time: new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) };
-  win.webContents.send('chat:activity', item);
+  if (!runIdIsActive(runId) || !a) return null;
+  const evt = emitEvent(runId, normalizeActivityEvent(a));
+  // finish quick status-like events immediately unless explicitly running
+  if (evt && evt.status === 'running' && !a.keepRunning) finishEvent(evt, 'done');
+  return evt;
 }
 function sendChunk(text, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:chunk', { text }); }
-function sendDone(payload, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; if (payload && payload.ok === false) pushLog('warn', 'chat-done-fail', String(payload.text || payload.code || '').slice(0,300)); win.webContents.send('chat:done', payload); }
-
-// Classify OpenCode CLI progress lines into human-readable actions.
-const ACTIVITY_RULES = [
-  [/^\$\s|powershell|cmd\s*\/c|bash|shell|command|terminal|\brun\b|exec|команд|write-output|write-host/, '⚙', 'Виконую команду...'],
-  [/image|png|jpe?g|webp|gif|зображен|picture|vision|screenshot/, '🖼', 'Переглядаю зображення...'],
-  [/web|fetch|http|internet|мереж|browse|url|search engine/, '🌐', 'Звертаюсь до мережі...'],
-  [/search|grep|glob|find|locate|пошук|шукаю/, '🔎', 'Шукаю...'],
-  [/read|open|cat |file|файл|читаю|directory|folder|папк/, '📄', 'Читаю файл...'],
-  [/\b(write|edit|patch|save|create)\b|записую|редагую|створюю/, '✏️', 'Редагую файл...'],
-  [/tool|function_call|calling/, '🧰', 'Використовую інструмент...'],
-  [/step|крок|\[\d+\/\d+\]/, '🔄', 'Виконую крок...'],
-  [/agent|thinking|reason|думаю|аналіз|analyz/, '🤔', 'Думаю...']
-];
-function classifyRules(text, raw) {
-  const low = String(text).toLowerCase();
-  for (const [re, icon, label] of ACTIVITY_RULES) {
-    if (re.test(low)) return { icon, label, raw };
+function sendDone(payload, runId = activeChatRunId) {
+  if (runId !== chatRunId || !win) return;
+  const tracker = getTracker(runId);
+  if (tracker) {
+    for (const e of tracker.events) if ((e.type === 'Edit' || e.type === 'Write') && e.file && !e.diff) finalizeFileDiff(tracker, e);
+    for (const e of tracker.events) if (e.status === 'running') finishEvent(e, payload?.ok === false ? 'error' : 'done');
   }
-  return null;
+  if (payload && payload.ok === false) pushLog('warn', 'chat-done-fail', String(payload.text || payload.code || '').slice(0,300));
+  win.webContents.send('chat:done', { ...payload, events: tracker ? tracker.events : [], toolCounts: tracker ? tracker.toolCounts : {}, totalTools: tracker ? tracker.total : 0 });
 }
+
+function fileTypeIcon(filePath) {
+  const ext = String(filePath || '').split('.').pop().toLowerCase();
+  const map = { py:'py',js:'js',mjs:'js',cjs:'js',ts:'ts',tsx:'ts',jsx:'js',html:'html',htm:'html',css:'css',json:'json',md:'md',cpp:'cpp',cc:'cpp',c:'c',h:'c',hpp:'cpp',cs:'cs',java:'java',go:'go',rs:'rs',php:'php',rb:'rb',sh:'sh',bash:'sh',ps1:'sh',bat:'sh',txt:'txt',xml:'xml',yml:'yml',yaml:'yml',svg:'svg',png:'png',jpg:'png',jpeg:'png',gif:'png',webp:'png' };
+  return map[ext] || 'default';
+}
+
+function normalizeActivityEvent(a) {
+  const raw = stripAnsi(a.raw || a.label || '');
+  const lower = raw.toLowerCase();
+  const file = a.file || extractPath(raw);
+  let type = a.type, tool = a.tool, icon = a.icon, label = a.label;
+  if (!type || !tool) {
+    if (/grep|search|glob|find|пошук|шукаю/i.test(lower)) { type='Grep'; tool='Grep'; icon=icon||'search'; label=label||'Пошук у коді...'; }
+    else if (/read|cat\b|open|читаю|reading/i.test(lower)) { type='Read'; tool='Read'; icon=icon||'projects'; label=label||`Читання ${file ? path.basename(file) : 'файлу'}`; }
+    else if (/edit|patch|apply|редагую|змінюю/i.test(lower)) { type='Edit'; tool='Edit'; icon=icon||'code'; label=label||`Редагування ${file ? path.basename(file) : 'файлу'}`; }
+    else if (/write|create|створюю|записую|save/i.test(lower)) { type='Write'; tool='Write'; icon=icon||'new-chat'; label=label||`Запис ${file ? path.basename(file) : 'файлу'}`; }
+    else if (/shell|powershell|cmd|bash|npm|node|python|cargo|git|build|test|запускаю|команд/i.test(lower)) { type=/build/i.test(lower)?'Build':/test/i.test(lower)?'Test':'Shell'; tool=type; icon=icon||'settings'; label=label||'Виконую команду...'; }
+    else if (/think|думк|аналіз|план|reason/i.test(lower)) { type='Thought'; tool='Thought'; icon=icon||'brain'; label=label||shortText(raw.replace(/^>\s*/,''), 80); }
+    else { type='Thought'; tool=a.tool||'Shell'; icon=icon||'bot'; label=label||shortText(raw, 80); }
+  }
+  return { ...a, type, tool, icon, label, raw, file: file || null, fileIcon: file ? fileTypeIcon(file) : null };
+}
+
 function classifyActivity(raw) {
   const clean = stripAnsi(raw).trim();
   if (!clean) return null;
   if (clean.startsWith('>')) {
     const body = clean.replace(/^>\s*/, '').trim();
-    if (/·|hy4|flash|model|agent|matirq-/i.test(body)) return { icon: '💭', label: 'Думаю...', raw: clean };
-    const special = classifyRules(body, clean);
-    if (special) return special;
-    const short = body.length > 72 ? body.slice(0, 72) + '…' : body;
-    return { icon: '💭', label: short || 'Думаю...', raw: clean };
+    if (/·|hy4|flash|model|agent|matirq-/i.test(body)) return { type:'Thought', tool:'Thought', icon: 'brain', label: 'Думаю...', raw: clean, keepRunning: true };
+    const ev = normalizeActivityEvent({ raw: clean, label: shortText(body, 80) });
+    if (/^(Grep|Read|Edit|Write|Shell|Build|Test)$/.test(ev.type)) ev.keepRunning = true;
+    return ev;
   }
-  return classifyRules(clean, clean);
+  const ev = normalizeActivityEvent({ raw: clean });
+  return ev.type === 'Thought' && ev.label === shortText(clean,80) ? ev : ev;
 }
 
 function lineSink(onLine) {
