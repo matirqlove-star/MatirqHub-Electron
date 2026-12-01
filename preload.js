@@ -38,6 +38,9 @@ contextBridge.exposeInMainWorld('matirq', {
     ipcRenderer.on('chat:activity', fn);
     return () => ipcRenderer.removeListener('chat:activity', fn);
   },
+  onChatEvent: (cb) => { const fn = (_e, data) => cb(data); ipcRenderer.on('chat:event', fn); return () => ipcRenderer.removeListener('chat:event', fn); },
+  onChatEventUpdate: (cb) => { const fn = (_e, data) => cb(data); ipcRenderer.on('chat:event:update', fn); return () => ipcRenderer.removeListener('chat:event:update', fn); },
+  onChatTools: (cb) => { const fn = (_e, data) => cb(data); ipcRenderer.on('chat:tools', fn); return () => ipcRenderer.removeListener('chat:tools', fn); },
   onChatDone: (cb) => {
     const fn = (_e, data) => cb(data);
     ipcRenderer.on('chat:done', fn);
