@@ -61,7 +61,7 @@ function updateActivityCard() {
   const card = $('#activityCard');
   if (card) card.classList.toggle('done', !!state.statusDone);
   const rp = $('#rpStatus');
-  if (rp) rp.textContent = state.chatStatus || '';
+  if (rp) { rp.textContent = state.chatStatus || ''; rp.classList.toggle('done', !!state.statusDone); }
   const sc = $('#chatScroll');
   if (sc) sc.scrollTop = sc.scrollHeight;
 }
@@ -229,7 +229,7 @@ function renderRightPanel() {
       <div class="rp-welcome"><div class="who">MatirqGPT</div><b>Привіт! 👋</b><p>Я твій AI-помічник у MatirqHub.<br>Чим можу допомогти?</p></div>
       <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-q="Оптимізуй гру">Оптимізувати</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
       <div class="rp-workdir" id="rpWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">📁 <span>${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Обрати робочу папку')}</span></div>
-      <div class="rp-live-status" id="rpStatus">${state.streaming ? escapeHtml(state.chatStatus || '🤔 Думаю...') : ''}</div>
+      <div class="rp-live-status ${state.statusDone ? 'done' : ''}" id="rpStatus">${(state.streaming || state.chatStatus) ? escapeHtml(state.chatStatus || '🤔 Думаю...') : ''}</div>
       ${state.attachedImage ? `<div class="attach-chip" id="attachChip">🖼 ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
       <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">📎</button>
         <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">➤</button></div>
@@ -278,7 +278,7 @@ function createChat() {
 function renderChatPage(c) {
   const s = activeSession();
   c.innerHTML = `<div class="chat-page">
-    <div class="chat-head"><h2>${escapeHtml(s?.title || 'Чат')}</h2><span class="status" id="chatStatus">${escapeHtml(state.chatStatus || '')}</span>
+    <div class="chat-head"><h2>${escapeHtml(s?.title || 'Чат')}</h2><span class="status ${state.statusDone ? 'done' : ''}" id="chatStatus">${escapeHtml(state.chatStatus || '')}</span>
       <button class="btn ghost" id="chatWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">📁 ${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Папка')}</button>
       <button class="btn ghost" id="chatStop" style="margin-left:auto" ${state.streaming ? '' : 'disabled'}>⏹ Зупинити</button>
       <button class="btn ghost" id="chatRegen">↻ Регенерувати</button></div>
@@ -291,7 +291,7 @@ function renderChatPage(c) {
       <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
     <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
-      <button class="btn" id="chatSend">➤ Надіслати</button></div></div>`;
+      <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? '⏳ Працюю...' : '➤ Надіслати'}</button></div></div>`;
 
   $('#chatSend', c).onclick = () => {
     const v = $('#chatInput', c).value.trim(); if (!v) return;
@@ -332,7 +332,10 @@ function regenerate(index) {
 }
 function finishStream(result) {
   const activities = state.activityLog.slice();
-  state.streaming = false; state.chatStatus = ''; state.statusDone = false;
+  const ok = !result || result.ok !== false;
+  state.streaming = false;
+  state.statusDone = true;
+  state.chatStatus = ok ? '✓ Готово' : '⚠️ Помилка';
   const s = activeSession();
   let text = state.streamText.trim();
   if (!text && result && result.ok === false && result.text) {
