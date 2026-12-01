@@ -7,7 +7,8 @@ const state = {
   route: 'dashboard',
   settings: {
     provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
-    key: '', playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: ''
+    key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
+    playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: ''
   },
   sessions: [],
   activeSessionId: null,
@@ -518,7 +519,10 @@ function viewSettings() {
   return `<div class="page-head"><div><h1>Налаштування</h1><p>AI-провайдер, робоча папка, оновлення та інтерфейс.</p></div></div>
   <div class="panel-grid">
     <div class="panel"><h3>AI / чат</h3>
-      <div class="field"><label>Провайдер</label><input id="setProvider" value="${escapeHtml(st.provider)}"></div>
+      <div class="toggle-row"><span>Використовувати OpenCode CLI</span><div class="switch ${st.useOpencode ? 'on' : ''}" id="swOpencode"></div></div>
+      <div class="field"><label>Модель OpenCode</label><input id="setOcModel" value="${escapeHtml(st.opencodeModel || 'opencode/hy4-flash-free')}"></div>
+      <div class="field"><label>Агент OpenCode</label><input id="setAgent" value="${escapeHtml(st.agent || 'matirq-chat')}"></div>
+      <div class="field"><label>Провайдер (HTTP fallback)</label><input id="setProvider" value="${escapeHtml(st.provider)}"></div>
       <div class="field"><label>Endpoint (OpenAI-compatible)</label><input id="setEndpoint" value="${escapeHtml(st.endpoint)}"></div>
       <div class="field"><label>Модель</label><input id="setModel" value="${escapeHtml(st.model)}"></div>
       <div class="field"><label>API ключ</label><input id="setKey" type="password" value="${escapeHtml(st.key)}"></div>
@@ -528,10 +532,12 @@ function viewSettings() {
       <div class="field"><label>GitHub репозиторій оновлень</label><input id="setRepo" value="${escapeHtml(st.updateRepo)}"></div>
       <button class="btn" id="checkUpdate">Перевірити оновлення</button><div id="updText" style="color:#9296b5;font-size:12px;margin-top:8px"></div>
       <div class="toggle-row" style="margin-top:16px"><span>Зменшити анімації (Reduce Motion)</span><div class="switch ${st.reduceMotion ? 'on' : ''}" id="swMotion"></div></div>
+      <div style="margin-top:16px"><button class="btn ghost" id="installOc">Встановити OpenCode</button></div>
       <div class="log" id="setLog" style="margin-top:12px"></div></div>
   </div>`;
 }
 function bindSettings() {
+  $('#swOpencode').onclick = e => { state.settings.useOpencode = !state.settings.useOpencode; e.currentTarget.classList.toggle('on', state.settings.useOpencode); saveSettings(); };
   $('#swMotion').onclick = e => {
     state.settings.reduceMotion = !state.settings.reduceMotion;
     e.currentTarget.classList.toggle('on', state.settings.reduceMotion);
@@ -540,13 +546,14 @@ function bindSettings() {
   };
   $('#saveSettings').onclick = () => {
     Object.assign(state.settings, {
+      opencodeModel: $('#setOcModel').value.trim(), agent: $('#setAgent').value.trim(),
       workDir: $('#setWorkDir').value.trim(),
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
       model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim()
     });
     saveSettings(); toast('Налаштування збережено');
   };
-  $('#testConn').onclick = () => toast('Вкажи OpenAI-compatible endpoint, модель і API ключ. Для OpenRouter endpoint вже заповнений.');
+  $('#testConn').onclick = () => toast(state.settings.useOpencode ? 'Використовується OpenCode CLI (з HTTP fallback у налаштуваннях).' : 'Вкажи OpenAI-compatible endpoint, модель і API ключ.');
   $('#checkUpdate').onclick = async () => {
     $('#updText').textContent = 'Перевіряю...';
     const r = await api.updateCheck($('#setRepo').value.trim());
@@ -561,6 +568,11 @@ function bindSettings() {
     state.settings.workDir = p;
     saveSettings();
     toast('Робочу папку обрано');
+  };
+  $('#installOc').onclick = async () => {
+    $('#setLog').textContent = 'Завантажую OpenCode...';
+    const r = await api.opencodeInstall();
+    $('#setLog').textContent = r.ok ? `Встановлено: ${r.path}` : r.error;
   };
 }
 
