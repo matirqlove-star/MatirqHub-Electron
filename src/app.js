@@ -16,6 +16,8 @@ const state = {
   streaming: false,
   streamText: '',
   chatStatus: '',
+  activityLog: [],
+  statusDone: false,
   update: null,
   search: '',
   fusion: { sources: [], components: ['Assets', 'Mekanіка', 'Сюжет', 'Audio', 'UI'], blueprint: '' },
@@ -42,6 +44,25 @@ function markdown(src) {
   s = s.replace(/\n/g, '<br>');
   s = s.replace(/\u0000CODE(\d+)\u0000/g, (_m, i) => fences[+i]);
   return s;
+}
+
+function activityRow(a) {
+  return `<div class="activity-row"><span class="act-icon">${escapeHtml(a.icon || '•')}</span><span class="act-label">${escapeHtml(a.label || '')}</span><span class="act-time">${escapeHtml(a.time || '')}</span></div>`;
+}
+function updateActivityCard() {
+  const label = $('#activityLabel');
+  if (label) label.textContent = state.chatStatus || 'Думаю...';
+  const steps = $('#activitySteps');
+  if (steps) {
+    steps.innerHTML = state.activityLog.slice(-8).map(activityRow).join('');
+    steps.scrollTop = steps.scrollHeight;
+  }
+  const card = $('#activityCard');
+  if (card) card.classList.toggle('done', !!state.statusDone);
+  const rp = $('#rpStatus');
+  if (rp) rp.textContent = state.chatStatus || '';
+  const sc = $('#chatScroll');
+  if (sc) sc.scrollTop = sc.scrollHeight;
 }
 
 function toast(text) {
@@ -206,6 +227,7 @@ function renderRightPanel() {
       }).join('')}</div>
       <div class="rp-welcome"><div class="who">MatirqGPT</div><b>Привіт! 👋</b><p>Я твій AI-помічник у MatirqHub.<br>Чим можу допомогти?</p></div>
       <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-q="Оптимізуй гру">Оптимізувати</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
+      <div class="rp-live-status" id="rpStatus">${state.streaming ? escapeHtml(state.chatStatus || '🤔 Думаю...') : ''}</div>
       <div class="composer" style="margin-top:18px"><div class="composer-row"><button class="send-btn" id="rpAttach" title="Прикріпити файл">📎</button>
         <input id="rpInput" placeholder="Написати повідомлення..."><button class="send-btn" id="rpSend">➤</button></div>
         <div class="composer-tools"><span title="Emoji">☺</span><span title="Зображення">🖼</span><span title="Код">&lt;/&gt;</span><span>···</span></div></div>`;
@@ -244,8 +266,10 @@ function renderChatPage(c) {
     <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
       <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
       <div class="md">${markdown(m.text)}</div>
+      ${(m.activities && m.activities.length) ? `<div class="activity-trace">${m.activities.map(a => activityRow(a)).join('')}</div>` : ''}
       <div class="msg-actions"><button data-copy="${i}">Копіювати</button>${m.role === 'assistant' ? `<button data-regen="${i}">↻ Повторити</button>` : ''}</div></div>`).join('')}
-      ${state.streaming ? `<div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
+      ${state.streaming ? `<div class="activity-card" id="activityCard"><div class="activity-head"><span class="activity-pulse"></span><b id="activityLabel">${escapeHtml(state.chatStatus || 'Думаю...')}</b></div><div class="activity-steps" id="activitySteps">${state.activityLog.map(activityRow).join('')}</div></div>
+      <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
     <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати)"></textarea>
       <button class="btn" id="chatSend">➤ Надіслати</button></div></div>`;
@@ -279,14 +303,20 @@ function regenerate(index) {
   const prev = [...s.messages.slice(0, i)].reverse().find(m => m.role === 'user');
   if (prev) { s.messages.splice(i, 1); persistSessions(); sendMessage(prev.text); }
 }
-function finishStream() {
-  state.streaming = false; state.chatStatus = '';
+function finishStream(result) {
+  const activities = state.activityLog.slice();
+  state.streaming = false; state.chatStatus = ''; state.statusDone = false;
   const s = activeSession();
-  if (s && state.streamText.trim()) {
-    s.messages.push({ role: 'assistant', text: state.streamText.trim(), time: nowTime() });
+  let text = state.streamText.trim();
+  if (!text && result && result.ok === false && result.text) {
+    text = '⚠️ ' + result.text.replace(/\x1b\[[0-9;]*m/g, '').trim();
+  }
+  if (s && text) {
+    s.messages.push({ role: 'assistant', text, time: nowTime(), activities });
     persistSessions();
   }
   state.streamText = '';
+  state.activityLog = [];
   if (state.route === 'chats') render(); else if (state.route === 'dashboard') renderRightPanel();
 }
 async function sendMessage(text) {
@@ -299,6 +329,7 @@ async function sendMessage(text) {
   s.messages.push({ role: 'user', text: text.trim(), time: nowTime() });
   s.updated = Date.now(); persistSessions();
   state.streaming = true; state.streamText = ''; state.chatStatus = '🤔 Думаю...';
+  state.activityLog = []; state.statusDone = false;
   if (state.route === 'chats') render(); else renderSidebarSessions();
 
   const history = s.messages.slice(-10).map(m => ({ role: m.role, content: m.text }));
@@ -534,13 +565,28 @@ async function boot() {
   });
   $$('.nav-item').forEach(b => b.onclick = () => go(b.dataset.route));
 
-  api.onChatStatus(d => { state.chatStatus = d.text; const el = $('#chatStatus'); if (el) el.textContent = d.text; });
+  api.onChatStatus(d => {
+    state.chatStatus = d.text;
+    if (typeof d.done === 'boolean') state.statusDone = d.done;
+    const el = $('#chatStatus');
+    if (el) { el.textContent = d.text; el.classList.toggle('done', !!state.statusDone); }
+    updateActivityCard();
+  });
+  api.onChatActivity(a => {
+    const last = state.activityLog.at(-1);
+    if (last && last.icon === a.icon && last.label === a.label) return;
+    state.activityLog.push(a);
+    updateActivityCard();
+  });
   api.onChatChunk(d => {
     state.streamText += d.text;
     const t = $('#streamText'); if (t) { t.innerHTML = markdown(state.streamText); const sc = $('#chatScroll'); if (sc) sc.scrollTop = sc.scrollHeight; }
     else if (state.route !== 'chats') { /* dashboard: keep status only */ }
   });
-  api.onChatDone(() => finishStream());
+  api.onChatDone((d) => {
+    finishStream(d);
+    if (d && d.ok === false && d.text) toast('AI: ' + d.text.slice(0, 160));
+  });
 
   go('dashboard');
   checkUpdate();
