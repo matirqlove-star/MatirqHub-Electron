@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '5.0.0';
+const APP_VERSION = '5.0.1';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -13,6 +13,14 @@ let chatChild = null;
 let chatRunId = 0;
 let activeChatRunId = 0;
 let chatReq = null;
+
+const APP_LOG = [];
+function pushLog(level, msg, extra = '') {
+  const entry = { t: new Date().toISOString(), level, msg: String(msg || '').slice(0, 1000), extra: String(extra || '').slice(0, 2000) };
+  APP_LOG.push(entry);
+  if (APP_LOG.length > 400) APP_LOG.splice(0, APP_LOG.length - 400);
+  try { fs.appendFileSync(path.join(userDir(), 'matirqhub.log'), `[${entry.t}] ${level} ${entry.msg}${extra ? ' | ' + extra : ''}\n`); } catch {}
+}
 
 const userDir = () => app.getPath('userData');
 const settingsPath = () => path.join(userDir(), 'settings.json');
@@ -43,7 +51,14 @@ function createWindow() {
     }
   });
   win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
+  win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+    const lvl = ['debug','info','warn','error'][level] || 'info';
+    pushLog(lvl, message, `${sourceId}:${line}`);
+  });
+  win.webContents.on('render-process-gone', (_e, details) => pushLog('error', 'render-process-gone', JSON.stringify(details)));
+  win.on('unresponsive', () => pushLog('warn', 'window-unresponsive'));
   win.on('closed', () => { win = null; });
+  pushLog('info', 'app-start', `v${APP_VERSION}`);
 }
 
 app.whenReady().then(createWindow);
@@ -74,7 +89,7 @@ ipcMain.handle('shell:open-external', async (_e, url) => shell.openExternal(url)
 ipcMain.handle('settings:get', () => readJson(settingsPath(), {
   provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
   key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
-  playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: ''
+  playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: '', diagWebhook: '', diagAutoSend: false
 }));
 ipcMain.handle('settings:set', (_e, s) => writeJson(settingsPath(), s));
 
@@ -149,7 +164,7 @@ function sendActivity(a, runId = activeChatRunId) {
   win.webContents.send('chat:activity', item);
 }
 function sendChunk(text, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:chunk', { text }); }
-function sendDone(payload, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:done', payload); }
+function sendDone(payload, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; if (payload && payload.ok === false) pushLog('warn', 'chat-done-fail', String(payload.text || payload.code || '').slice(0,300)); win.webContents.send('chat:done', payload); }
 
 // Classify OpenCode CLI progress lines into human-readable actions.
 const ACTIVITY_RULES = [
@@ -353,6 +368,72 @@ ipcMain.handle('chat:stop', () => {
   if (chatChild) { try { chatChild.kill(); } catch {} chatChild = null; }
   if (chatReq) { try { chatReq.destroy(); } catch {} chatReq = null; }
   return true;
+});
+
+// ------------------------------------------------------------------ diagnostics
+function maskSecret(s) {
+  const v = String(s || '');
+  if (!v) return '';
+  if (v.length <= 8) return '***';
+  return v.slice(0, 4) + '***' + v.slice(-4);
+}
+ipcMain.handle('diag:getLogs', () => ({ ok: true, logs: APP_LOG.slice(-200) }));
+ipcMain.handle('diag:capture', async () => {
+  try {
+    if (!win) return { ok: false, error: 'No window' };
+    let img;
+    try { img = await win.webContents.capturePage(); }
+    catch (e) {
+      await new Promise(r => setTimeout(r,400));
+      img = await win.webContents.capturePage();
+    }
+    const size = img.getSize();
+    const shot = (size.width > 1280 ? img.resize({ width: 1280 }) : img).toJPEG(70);
+    return { ok: true, screenshot: shot.toString('base64'), w: size.width, h: size.height, bytes: shot.length };
+  } catch (e) { pushLog('warn','diag-capture-fail', e.message); return { ok: false, error: e.message }; }
+});
+ipcMain.handle('diag:send', async (_e, payload = {}) => {
+  try {
+    const webhook = String(payload.webhook || '').trim();
+    if (!webhook) return { ok: false, error: 'Не вказано webhook URL' };
+    const settings = readJson(settingsPath(), {});
+    const shot = payload.screenshot ? Buffer.from(payload.screenshot, 'base64') : null;
+    const body = {
+      type: 'matirqhub_diagnostic',
+      version: APP_VERSION,
+      time: new Date().toISOString(),
+      platform: process.platform,
+      settings: { ...settings, key: maskSecret(settings.key) },
+      logs: APP_LOG.slice(-120),
+      note: String(payload.note || '').slice(0, 500)
+    };
+    pushLog('info', 'diag-send', webhook.replace(/^(https?:\/\/[^/]+).*/, '$1'));
+
+    const u = new URL(webhook);
+    const mod = u.protocol === 'https:' ? https : require('http');
+    const isDiscord = /discord\.com\/api\/webhooks/i.test(webhook);
+    await new Promise((resolve, reject) => {
+      let reqBody; let headers = {};
+      if (isDiscord && shot) {
+        const boundary = '----MatirqHub' + Date.now();
+        const json = JSON.stringify({ content: `MatirqHub v${APP_VERSION} diagnostic (${body.time})` });
+        const pre = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n${json}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="screenshot.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`);
+        const post = Buffer.from(`\r\n--${boundary}--\r\n`);
+        reqBody = Buffer.concat([pre, shot, post]);
+        headers = { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'Content-Length': reqBody.length };
+      } else {
+        reqBody = Buffer.from(JSON.stringify({ ...body, screenshotBase64: shot ? shot.toString('base64') : null }));
+        headers = { 'Content-Type': 'application/json', 'Content-Length': reqBody.length };
+      }
+      const req = mod.request(webhook, { method: 'POST', headers }, res => {
+        let s=''; res.on('data', d=>s+=d.toString()); res.on('end', () => (res.statusCode >= 200 && res.statusCode < 300) ? resolve(s) : reject(new Error(`HTTP ${res.statusCode}: ${s.slice(0,200)}`)));
+      });
+      req.on('error', reject);
+      req.write(reqBody); req.end();
+    });
+    pushLog('info', 'diag-send-ok');
+    return { ok: true };
+  } catch (e) { pushLog('error', 'diag-send-fail', e.message); return { ok: false, error: e.message }; }
 });
 
 // ------------------------------------------------------------------ updates
