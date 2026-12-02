@@ -237,19 +237,12 @@ function tgStatus(msg) {
   const el = $('#tgStatus'); if (el) el.textContent = msg;
   toast(msg);
 }
-function tgCreds() {
-  return {
-    token: ($('#setTgToken')?.value ?? state.settings.telegramToken ?? '').trim(),
-    chatId: ($('#setTgChat')?.value ?? state.settings.telegramChatId ?? '').trim()
-  };
-}
+function tgCreds() { return { token: '', chatId: '' }; }
 async function tgTest() {
-  const { token, chatId } = tgCreds();
   tgStatus('Перевіряю Telegram...');
-  const r = await api.telegramTest({ token, chatId });
+  const r = await api.telegramTest(tgCreds());
   if (!r?.ok) return tgStatus('❌ ' + (r?.error || 'помилка'));
-  if (r.detected && $('#setTgChat')) $('#setTgChat').value = r.detected;
-  state.settings.telegramToken = token; state.settings.telegramChatId = r.chatId || chatId; saveSettings();
+  state.settings.telegramChatId = r.chatId || state.settings.telegramChatId; saveSettings();
   tgStatus(`✅ @${r.bot} · chat ${r.chatId || 'не визначено'}${r.detected ? ' (знайдено автоматично)' : ''}`);
 }
 async function tgSendOne(kind) {
@@ -1093,9 +1086,7 @@ function viewSettings() {
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sendDiag">Надіслати звіт зараз</button><button class="btn ghost" id="viewDiag">Показати логи</button></div>
     <div class="log" id="diagLog" style="margin-top:12px;max-height:180px;overflow:auto"></div></div>
   <div class="panel" style="margin-top:14px"><h3>Telegram Bot</h3>
-    <div style="font-size:11px;color:#8f96b2;margin-bottom:10px">Токен зберігається локально й не потрапляє в логи. Напишіть боту будь-яке повідомлення, потім натисніть «Перевірити» — Chat ID визначиться автоматично.</div>
-    <div class="field"><label>Bot token (от BotFather)</label><input id="setTgToken" type="password" value="${escapeHtml(st.telegramToken || '')}" placeholder="123456:AA..."></div>
-    <div class="field"><label>Chat ID</label><input id="setTgChat" value="${escapeHtml(st.telegramChatId || '')}" placeholder="Наприклад 123456789"></div>
+    <div style="font-size:11px;color:#8f96b2;margin-bottom:10px">Використовується вбудований бот MatirqHub (токен зашифровано в коді, у налаштуваннях його немає). Напишіть боту будь-яке повідомлення — Chat ID визначається автоматично при першому надсиланні.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" id="tgTest">Перевірити / знайти chat</button>
       <button class="btn ghost" id="tgScreen">📸 Скрін у Telegram</button>
@@ -1118,8 +1109,7 @@ function bindSettings() {
       workDir: $('#setWorkDir').value.trim(),
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
       model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim(),
-      diagWebhook: $('#setDiagWebhook').value.trim(),
-      telegramToken: $('#setTgToken').value.trim(), telegramChatId: $('#setTgChat').value.trim()
+      diagWebhook: $('#setDiagWebhook').value.trim()
     });
     saveSettings(); toast('Налаштування збережено');
   };
