@@ -9,6 +9,10 @@ contextBridge.exposeInMainWorld('matirq', {
   // dialogs / shell
   pickFolder: () => ipcRenderer.invoke('dialog:pick-folder'),
   pickFile: () => ipcRenderer.invoke('dialog:pick-file'),
+  saveFile: (opts) => ipcRenderer.invoke('dialog:save-file', opts),
+  pickJson: () => ipcRenderer.invoke('dialog:pick-json'),
+  readTextFile: (p) => ipcRenderer.invoke('fs:read-text-file', p),
+  writeTextFile: (p, data) => ipcRenderer.invoke('fs:write-text-file', p, data),
   saveClipboardImage: (payload) => ipcRenderer.invoke('clipboard:save-image', payload),
   openPath: (p) => ipcRenderer.invoke('shell:open-path', p),
 
