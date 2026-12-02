@@ -44,6 +44,7 @@
         <nav id="nav">
           <button class="nav-item active" data-route="dashboard"><span class="ni"><img src="assets/icons/home.png" alt=""></span><span>Главная</span></button>
           <button class="nav-item" data-route="chats"><span class="ni"><img src="assets/icons/chat.png" alt=""></span><span>Чаты</span><span class="nav-count" id="chatCount">3</span></button>
+          <button class="nav-item" data-route="analytics"><span class="ni"><img src="assets/icons/brain.png" alt=""></span><span>Аналітика</span><span class="nav-new">NEW</span></button>
           <button class="nav-item" data-route="fusion"><span class="ni"><img src="assets/icons/fusion.png" alt=""></span><span>Game Fusion</span></button>
           <button class="nav-item" data-route="decompiler"><span class="ni"><img src="assets/icons/decompiler.png" alt=""></span><span>Декомпилятор</span></button>
           <button class="nav-item" data-route="optimization"><span class="ni"><img src="assets/icons/optimization.png" alt=""></span><span>Оптимізація</span></button>
@@ -58,6 +59,7 @@
 
         <div class="sidebar-list">
           <div class="list-head"><span>Чаты</span><span id="sessionCount">1</span></div>
+          <div class="session-search"><img class="icon sm" src="assets/icons/search.png" alt=""><input id="sessionSearch" placeholder="Пошук чатів..."></div>
           <div id="sidebarSessions"></div>
         </div>
 
@@ -81,7 +83,7 @@
       <main id="workspace">
         <div id="topbar">
           <div class="global-search"><img class="icon sm" src="assets/icons/search.png" alt=""><input id="globalSearch" placeholder="Поиск по MatirqHub... (Ctrl + K)"></div>
-          <div class="topbar-right"><button class="top-icon" id="topPanelBtn" title="Панель"><img src="assets/icons/panel.png" alt=""></button><button class="top-icon" id="topMoreBtn" title="Більше"><img src="assets/icons/more.png" alt=""></button></div>
+          <div class="topbar-right"><button class="top-icon" id="topShortcuts" title="Гарячі клавіші (Ctrl + /)">⌨</button><button class="top-icon" id="topPanelBtn" title="Панель"><img src="assets/icons/panel.png" alt=""></button><button class="top-icon" id="topMoreBtn" title="Більше"><img src="assets/icons/more.png" alt=""></button></div>
         </div>
         <div id="content"></div>
       </main>
