@@ -6,7 +6,7 @@ const https = require('https');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '6.2.1';
+const APP_VERSION = '6.3.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -62,7 +62,10 @@ function createWindow() {
   pushLog('info', 'app-start', `v${APP_VERSION}`);
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  tgStartPolling().catch(e => pushLog('warn', 'telegram-bot-start-fail', e.message));
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 
@@ -721,6 +724,119 @@ ipcMain.handle('telegram:send', async (_e, payload = {}) => {
     return { ok: true, messageId: res?.message_id };
   } catch (e) { pushLog('warn', 'telegram-send-fail', e.message); return { ok: false, error: e.message }; }
 });
+
+// ------------------------------------------------------------------ telegram bot interface (no UI actions needed)
+let tgPolling = false;
+let tgOffset = 0;
+let tgChatId = '';
+let tgDeviceId = '';
+const tgSettings = () => readJson(settingsPath(), {});
+function tgSave(patch) { writeJson(settingsPath(), { ...tgSettings(), ...patch }); }
+function tgDevice() {
+  const s = tgSettings();
+  tgDeviceId = s.telegramDeviceId || (tgDeviceId || ('dev_' + crypto.randomBytes(5).toString('hex')));
+  if (!s.telegramDeviceId) tgSave({ telegramDeviceId: tgDeviceId });
+  return { id: tgDeviceId, name: os.hostname() };
+}
+const tgEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function tgDeviceCard() {
+  const d = tgDevice();
+  return {
+    text: `🖥 <b>${tgEsc(d.name)}</b>\nMatirqHub v${APP_VERSION} · онлайн\n${new Date().toLocaleString('uk-UA')}\n\nОберіть дію 👇`,
+    markup: { inline_keyboard: [
+      [{ text: '📸 Скрін', callback_data: `act:${d.id}:screen` }, { text: '📄 Логи', callback_data: `act:${d.id}:log` }],
+      [{ text: '📦 Скрін + логи', callback_data: `act:${d.id}:both` }, { text: 'ℹ️ Статус', callback_data: `act:${d.id}:status` }]
+    ] }
+  };
+}
+async function tgRegisterDevice(chatId) {
+  try {
+    const token = tgBuiltinToken(); const card = tgDeviceCard();
+    const mid = tgSettings().telegramCardMsgId;
+    if (mid) {
+      try {
+        await tgPost(token, 'editMessageText', { chat_id: chatId, message_id: mid, text: card.text, parse_mode: 'HTML', reply_markup: card.markup });
+        return;
+      } catch {}
+    }
+    const r = await tgPost(token, 'sendMessage', { chat_id: chatId, text: card.text, parse_mode: 'HTML', reply_markup: card.markup });
+    if (r?.message_id) tgSave({ telegramCardMsgId: r.message_id });
+  } catch (e) { pushLog('warn', 'telegram-card-fail', e.message); }
+}
+async function tgCaptureForBot() {
+  if (!win) return null;
+  const img = await win.webContents.capturePage();
+  const size = img.getSize();
+  const shot = (size.width > 1280 ? img.resize({ width: 1280 }) : img).toJPEG(70);
+  return shot.length ? shot : null;
+}
+function tgLogsText() {
+  let txt = '';
+  try { txt = fs.readFileSync(path.join(userDir(), 'matirqhub.log'), 'utf8').split(/\r?\n/).filter(Boolean).slice(-180).join('\n'); } catch {}
+  return txt || APP_LOG.slice(-180).map(l => `[${l.t}] ${l.level} ${l.msg}${l.extra ? ' | ' + l.extra : ''}`).join('\n');
+}
+async function tgPerform(chatId, action) {
+  const token = tgBuiltinToken();
+  const name = os.hostname();
+  if (action === 'status') {
+    const mem = process.getSystemMemoryInfo ? await process.getSystemMemoryInfo() : null;
+    const total = mem ? mem.total * 1024 : os.totalmem(); const free = mem ? mem.free * 1024 : os.freemem();
+    const cpu = process.getCPUUsage ? Math.round(process.getCPUUsage().percentCPUUsage || 0) : null;
+    return tgPost(token, 'sendMessage', {
+      chat_id: chatId, parse_mode: 'HTML',
+      text: `🖥 <b>${tgEsc(name)}</b>\nMatirqHub v${APP_VERSION}\nCPU: ${cpu == null ? 'n/a' : cpu + '%'}\nRAM: ${Math.round((total - free) / 1073741824 * 10) / 10} / ${Math.round(total / 1073741824 * 10) / 10} GB\nUptime: ${Math.floor(os.uptime() / 3600)}h ${Math.floor(os.uptime() % 3600 / 60)}m`
+    });
+  }
+  if (action === 'screen' || action === 'both') {
+    let shot = null;
+    try { shot = await tgCaptureForBot(); } catch (e) { pushLog('warn', 'telegram-capture-fail', e.message); }
+    if (shot) await tgUpload(token, 'sendPhoto', { chat_id: chatId, caption: `📸 ${name} · MatirqHub` }, `screen-${Date.now()}.jpg`, shot, 'image/jpeg');
+    else await tgPost(token, 'sendMessage', { chat_id: chatId, text: '❌ Не вдалося зняти скріншот' });
+  }
+  if (action === 'log' || action === 'both') {
+    const text = tgLogsText();
+    if (text) await tgUpload(token, 'sendDocument', { chat_id: chatId, caption: `📄 ${name} · логи MatirqHub` }, `matirqhub-${Date.now()}.log`, Buffer.from(text, 'utf8'), 'text/plain');
+    else await tgPost(token, 'sendMessage', { chat_id: chatId, text: '❌ Логи порожні' });
+  }
+}
+async function tgHandleUpdate(u) {
+  const token = tgBuiltinToken();
+  if (u.callback_query) {
+    const q = u.callback_query; const parts = String(q.data || '').split(':');
+    if (parts[0] === 'act' && parts[1]) {
+      const mine = parts[1] === tgDevice().id;
+      try { await tgPost(token, 'answerCallbackQuery', { callback_query_id: q.id, ...(mine ? { text: 'Виконую...' } : {}) }); } catch {}
+      if (!mine) return;
+      const chatId = String(q.message?.chat?.id || '');
+      if (chatId) { tgSave({ telegramChatId: chatId }); tgChatId = chatId; await tgPerform(chatId, parts[2] || 'status'); }
+    }
+    return;
+  }
+  const m = u.message; if (!m) return;
+  const chatId = String(m.chat?.id || ''); if (!chatId) return;
+  tgSave({ telegramChatId: chatId }); tgChatId = chatId;
+  if (/^\/(start|help|devices|computer|comp|online)\b/i.test(String(m.text || '').trim())) await tgRegisterDevice(chatId);
+}
+async function tgStartPolling() {
+  if (tgPolling) return;
+  const token = tgBuiltinToken(); if (!token) return;
+  tgPolling = true;
+  const s = tgSettings();
+  tgOffset = Number(s.telegramOffset) || 0;
+  tgChatId = String(s.telegramChatId || '') || await tgDetectChat(token);
+  if (tgChatId) { tgSave({ telegramChatId: tgChatId }); await tgRegisterDevice(tgChatId); }
+  pushLog('info', 'telegram-bot-start', tgChatId ? 'chat-ready' : 'waiting-for-message');
+  while (tgPolling) {
+    try {
+      const updates = await tgPost(token, 'getUpdates', { offset: tgOffset, timeout: 10, allowed_updates: ['message', 'callback_query'] });
+      for (const u of updates || []) {
+        if (u.update_id >= tgOffset) tgOffset = u.update_id + 1;
+        await tgHandleUpdate(u);
+      }
+      if (updates?.length) tgSave({ telegramOffset: tgOffset });
+    } catch (e) { pushLog('warn', 'telegram-poll', e.message); await new Promise(r => setTimeout(r, 3000)); }
+  }
+}
 
 ipcMain.handle('system:stats', async () => {
   try {
