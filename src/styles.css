@@ -502,3 +502,46 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #shell.focus-mode #sidebar,#shell.focus-mode #rightPanel{display:none !important}
 #shell.focus-mode #workspace{border-radius:0}
 .focus-btn.active{background:rgba(168,85,255,.20)!important;border-color:rgba(168,85,255,.35)!important;color:#fff!important}
+
+/* ================= v6 Studio ================= */
+.nav-new{margin-left:auto;font-size:8px;letter-spacing:.05em;background:linear-gradient(135deg,#ff7ac6,#b06cff);color:#fff;border-radius:6px;padding:2px 5px;font-weight:700}
+.session-search{display:flex;align-items:center;gap:6px;margin:2px 10px 6px;padding:6px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03)}
+.session-search input{border:0;outline:0;background:transparent;color:#dfe3f2;font-size:11px;width:100%}
+.session-search input::placeholder{color:#727a96}
+.session-item.pinned .s-title:before{content:'📌';font-size:9px;margin-right:3px}
+.s-act{border:0;background:transparent;color:#8a90aa;font-size:12px;opacity:0;cursor:pointer;padding:2px;line-height:1}
+.session-item:hover .s-act{opacity:1}
+.s-act:hover{color:#fff}
+.s-act.pin.on{opacity:1;color:#ffcf5c}
+.session-empty{padding:14px;text-align:center;color:#7d849e;font-size:11px}
+
+.chat-search-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.07);background:rgba(20,20,34,.55)}
+.chat-search-bar input{flex:1;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.04);color:#e6e9f5;border-radius:8px;padding:6px 9px;font-size:12px;outline:none}
+.chat-search-bar button{border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.04);color:#cfd4e8;border-radius:8px;padding:6px 9px;font-size:11px;cursor:pointer}
+.chat-search-bar button:hover{background:rgba(168,85,255,.16)}
+.chat-search-bar .cs-count{color:#8f96b2;font-size:11px;min-width:56px;text-align:center}
+mark.cs-hit{background:rgba(255,205,90,.26);color:#fff;border-radius:3px;padding:0 1px}
+mark.cs-cur{background:rgba(168,85,255,.6);box-shadow:0 0 0 1px rgba(190,160,255,.55)}
+
+.analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:14px 0}
+.stat-card{border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:16px;background:linear-gradient(145deg,rgba(255,255,255,.05),rgba(255,255,255,.02));backdrop-filter:blur(12px)}
+.stat-card .k{font-size:10px;color:#8e95b1;text-transform:uppercase;letter-spacing:.05em}
+.stat-card .v{font-size:26px;font-weight:700;color:#fff;margin:6px 0 2px}
+.stat-card .s{font-size:10px;color:#a89fca}
+.chart-panel{border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:16px;margin-bottom:14px;background:rgba(255,255,255,.03)}
+.chart-title{font-size:12px;font-weight:600;color:#dfe3f2;margin-bottom:14px}
+.bar-chart{display:flex;align-items:flex-end;gap:8px;height:120px}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.bar-col .bar{width:100%;max-width:36px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#b06cff,#7c5cff);min-height:2px;transition:height .4s}
+.bar-col .lbl{font-size:9px;color:#7f869f}
+.bar-col .val{font-size:9px;color:#c9cde0}
+.hbar{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:11px;color:#c6cbe0}
+.hbar .name{width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .track{flex:1;height:8px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden}
+.hbar .fill{height:100%;background:linear-gradient(90deg,#8b5cff,#c084fc);border-radius:99px}
+.hbar .num{width:38px;text-align:right;color:#e6e9f5}
+
+.shortcut-sheet{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);font-size:12px;color:#d6dae9}
+kbd{font-family:inherit;font-size:10px;background:rgba(168,85,255,.18);border:1px solid rgba(190,160,255,.25);color:#efe7ff;border-radius:6px;padding:3px 7px;white-space:nowrap}
+#modalRoot .modal{max-height:82vh;overflow:auto}
