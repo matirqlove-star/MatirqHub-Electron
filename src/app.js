@@ -30,6 +30,11 @@ const state = {
   update: null,
   updateDownloading: false,
   search: '',
+  sessionFilter: '',
+  chatSearchOpen: false,
+  chatSearchQuery: '',
+  chatSearchIdx: 0,
+  chatSearchCount: 0,
   fusion: { sources: [], components: ['Assets', 'Mekanіка', 'Сюжет', 'Audio', 'UI'], blueprint: '' },
   lab: { scan: null, profile: 'Balanced' },
   detachChat: []
@@ -196,7 +201,7 @@ function saveSettings() { api.setSettings(state.settings); }
 
 /* ------------------------------------------------------------- routing */
 const ROUTES = {
-  dashboard: 'project / MatirqGPT Chat', chats: 'project / Чаты', fusion: 'project / Game Fusion',
+  dashboard: 'project / MatirqGPT Chat', chats: 'project / Чаты', analytics: 'project / Аналітика', fusion: 'project / Game Fusion',
   decompiler: 'project / Декомпилятор', optimization: 'project / Оптимізація', reduce: 'project / Сжатие игры',
   graphics: 'project / Улучшение графики', projects: 'project / Проекты', profile: 'project / Профиль',
   settings: 'project / Настройки'
@@ -213,6 +218,7 @@ function render() {
   const c = $('#content');
   switch (state.route) {
     case 'dashboard': c.innerHTML = viewDashboard(); bindDashboard(); break;
+    case 'analytics': c.innerHTML = viewAnalytics(); bindAnalytics(); break;
     case 'chats': {
       const prevInput = $('#chatInput')?.value || '';
       renderChatPage(c);
@@ -239,25 +245,222 @@ function renderSidebarSessions() {
   if (!el) return;
   $('#sessionCount').textContent = state.sessions.length;
   $('#chatCount').textContent = state.sessions.length;
-  el.innerHTML = state.sessions.map(s => {
-    const last = s.messages.at(-1);
-    return `<div class="session-item ${s.id === state.activeSessionId ? 'active' : ''}" data-id="${s.id}">
+  const q = (state.sessionFilter || '').toLowerCase().trim();
+  const list = state.sessions
+    .filter(s => !q || String(s.title || '').toLowerCase().includes(q) || (s.messages || []).some(m => String(m.text || '').toLowerCase().includes(q)))
+    .sort((a, b) => (!!b.pinned - !!a.pinned) || ((b.updated || 0) - (a.updated || 0)));
+  if (!list.length) { el.innerHTML = `<div class="session-empty">Чатів не знайдено</div>`; return; }
+  el.innerHTML = list.map(s => {
+    const last = (s.messages || []).at(-1);
+    return `<div class="session-item ${s.pinned ? 'pinned' : ''} ${s.id === state.activeSessionId ? 'active' : ''}" data-id="${s.id}">
       <div class="s-avatar">M</div><div class="s-body"><div class="s-title">${escapeHtml(s.title)}</div>
-      <div class="s-last">${escapeHtml(last ? last.text.slice(0, 26) : 'Порожній чат')}</div></div>
+      <div class="s-last">${escapeHtml(last ? String(last.text).slice(0, 26) : 'Порожній чат')}</div></div>
+      <button class="s-act pin ${s.pinned ? 'on' : ''}" data-pin="${s.id}" title="${s.pinned ? 'Відкріпити' : 'Закріпити'}">★</button>
+      <button class="s-act" data-rename="${s.id}" title="Перейменувати">✎</button>
+      <button class="s-act" data-dup="${s.id}" title="Дублювати">⧉</button>
       <button class="s-del" data-del="${s.id}" title="Видалити">×</button></div>`;
   }).join('');
   $$('.session-item', el).forEach(n => n.onclick = (e) => {
-    if (e.target.dataset.del) return;
+    if (e.target.closest('button')) return;
     state.activeSessionId = n.dataset.id; persistSessions();
     if (state.route === 'chats') render(); else { go('chats'); }
   });
-  $$('.s-del', el).forEach(b => b.onclick = (e) => {
+  $$('[data-pin]', el).forEach(b => b.onclick = (e) => {
     e.stopPropagation();
-    state.sessions = state.sessions.filter(s => s.id !== b.dataset.del);
-    if (state.activeSessionId === b.dataset.del) state.activeSessionId = state.sessions[0]?.id || null;
-    if (!state.sessions.length) { const s = newSession('MatirqGPT Chat'); state.activeSessionId = s.id; }
-    persistSessions(); render();
+    const s = state.sessions.find(x => x.id === b.dataset.pin);
+    if (s) s.pinned = !s.pinned;
+    persistSessions(); toast(s?.pinned ? 'Чат закріплено' : 'Чат відкріплено');
   });
+  $$('[data-rename]', el).forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    const s = state.sessions.find(x => x.id === b.dataset.rename); if (!s) return;
+    modal('Перейменувати чат', `<input class="input" style="width:100%;margin-top:10px" value="${escapeHtml(s.title)}" maxlength="80">`, val => {
+      if (!val || !val.trim()) return;
+      s.title = val.trim().slice(0, 80); s.updated = Date.now();
+      persistSessions(); render(); toast('Назву оновлено');
+    });
+  });
+  $$('[data-dup]', el).forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    const s = state.sessions.find(x => x.id === b.dataset.dup); if (!s) return;
+    const cp = JSON.parse(JSON.stringify(s));
+    cp.id = uid(); cp.title = `${s.title || 'Чат'} (копія)`; cp.created = Date.now(); cp.updated = Date.now(); cp.pinned = false;
+    state.sessions.unshift(cp); state.activeSessionId = cp.id;
+    persistSessions(); render(); toast('Чат дубльовано');
+  });
+  $$('[data-del]', el).forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    modal('Видалити чат?', `<div style="font-size:13px;color:#cfd3e6;line-height:1.5;margin-top:8px">Чат буде видалено з локального списку.Цю дію не можна скасувати.</div>`, () => {
+      state.sessions = state.sessions.filter(s => s.id !== b.dataset.del);
+      if (state.activeSessionId === b.dataset.del) state.activeSessionId = state.sessions[0]?.id || null;
+      if (!state.sessions.length) { const s = newSession('MatirqGPT Chat'); state.activeSessionId = s.id; }
+      persistSessions(); render(); toast('Чат видалено');
+    });
+  });
+}
+
+/* ------------------------------------------------------------- sessions io */
+function sessionToMarkdown(s) {
+  const head = `# ${s.title || 'Чат'}\n\n> Створено: ${new Date(s.created || Date.now()).toLocaleString('uk-UA')}\n> Оновлено: ${new Date(s.updated || Date.now()).toLocaleString('uk-UA')}\n\n---\n\n`;
+  return head + (s.messages || []).map(m => `## ${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}\n\n${m.text || ''}\n`).join('\n');
+}
+async function exportSessions(all = false) {
+  const list = all ? state.sessions : [activeSession()].filter(Boolean);
+  if (!list.length) return toast('Немає чатів для експорту');
+  const json = JSON.stringify({ app: 'MatirqHub', version: 6, exportedAt: new Date().toISOString(), sessions: list }, null, 2);
+  const p = await api.saveFile({ title: all ? 'Експорт усіх чатів' : 'Експорт чату', defaultPath: all ? 'matirqhub-chats' : String(list[0].title || 'chat').replace(/[^\p{L}\p{N} _-]+/gu, '_'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (!p) return;
+  const r = await api.writeTextFile(p, json);
+  toast(r.ok ? (all ? 'Усі чати експортовано' : 'Чат експортовано') : 'Помилка експорту: ' + (r.error || ''));
+}
+function safeSession(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.messages)) return null;
+  return {
+    id: uid(), title: String(raw.title || 'Імпортований чат').slice(0, 80),
+    created: Number(raw.created) || Date.now(), updated: Number(raw.updated) || Date.now(),
+    pinned: !!raw.pinned,
+    messages: raw.messages.filter(m => m && typeof m === 'object' && typeof m.text === 'string')
+      .map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text, time: String(m.time || '') }))
+  };
+}
+async function importSessions() {
+  const p = await api.pickJson(); if (!p) return;
+  const r = await api.readTextFile(p);
+  if (!r?.ok) return toast('Помилка читання файлу: ' + (r?.error || ''));
+  try {
+    const data = JSON.parse(r.data);
+    const incoming = Array.isArray(data) ? data : (data?.sessions || []);
+    if (!Array.isArray(incoming)) return toast('Некоректний файл чатів');
+    const added = incoming.map(safeSession).filter(Boolean);
+    if (!added.length) return toast('У файлі немає валідних чатів');
+    state.sessions.unshift(...added);
+    state.activeSessionId = state.sessions[0].id;
+    persistSessions(); go('chats'); toast(`Імпортовано чатів: ${added.length}`);
+  } catch (e) { toast('Помилка імпорту: ' + (e.message || e)); }
+}
+
+/* ------------------------------------------------------------- chat search */
+function clearChatHighlights(root) {
+  root.querySelectorAll('mark.cs-hit').forEach(m => {
+    const p = m.parentNode; if (!p) return;
+    p.replaceChild(document.createTextNode(m.textContent), m); p.normalize();
+  });
+}
+function markChatHighlights(root, query) {
+  const q = query.toLowerCase(); if (!q) return 0;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = []; let n;
+  while ((n = walker.nextNode())) nodes.push(n);
+  let count = 0;
+  for (const node of nodes) {
+    const txt = node.textContent || ''; const low = txt.toLowerCase();
+    if (!low.includes(q)) continue;
+    const frag = document.createDocumentFragment(); let i = 0, idx;
+    while ((idx = low.indexOf(q, i)) !== -1) {
+      if (idx > i) frag.appendChild(document.createTextNode(txt.slice(i, idx)));
+      const mark = document.createElement('mark');
+      mark.className = 'cs-hit'; mark.dataset.cs = String(count++);
+      mark.textContent = txt.slice(idx, idx + q.length); frag.appendChild(mark);
+      i = idx + q.length;
+    }
+    if (i < txt.length) frag.appendChild(document.createTextNode(txt.slice(i)));
+    node.parentNode.replaceChild(frag, node);
+  }
+  return count;
+}
+function updateChatSearchUI() {
+  const c = $('#chatSearchCount');
+  if (c) c.textContent = state.chatSearchCount ? `${state.chatSearchIdx + 1}/${state.chatSearchCount}` : '0/0';
+}
+function applyChatSearch() {
+  const root = $('#chatScroll'); if (!root) return;
+  clearChatHighlights(root);
+  state.chatSearchCount = markChatHighlights(root, (state.chatSearchQuery || '').trim());
+  state.chatSearchIdx = 0;
+  if (state.chatSearchCount) jumpChatSearch(0);
+  updateChatSearchUI();
+}
+function jumpChatSearch(dir) {
+  const marks = $$('#chatScroll mark.cs-hit'); if (!marks.length) return;
+  marks.forEach(m => m.classList.remove('cs-cur'));
+  state.chatSearchIdx = (state.chatSearchIdx + dir + marks.length) % marks.length;
+  marks[state.chatSearchIdx].classList.add('cs-cur');
+  marks[state.chatSearchIdx].scrollIntoView({ block: 'center', behavior: 'smooth' });
+  updateChatSearchUI();
+}
+function toggleChatSearch() {
+  state.chatSearchOpen = !state.chatSearchOpen;
+  if (!state.chatSearchOpen) { state.chatSearchQuery = ''; state.chatSearchIdx = 0; const root = $('#chatScroll'); if (root) clearChatHighlights(root); }
+  if (state.route !== 'chats') { go('chats'); } else render();
+  setTimeout(() => $('#chatSearchInput')?.focus(), 0);
+}
+
+/* ------------------------------------------------------------- shortcuts */
+const SHORTCUTS = [
+  ['Швидка команда', 'Ctrl + K'], ['Фокус-режим', 'Ctrl + Shift + F'], ['Пошук у чаті', 'Ctrl + F'],
+  ['Гарячі клавіші', 'Ctrl + /'], ['Новий чат', 'Новий чат (sidebar)'], ['Надіслати', 'Enter'],
+  ['Новий рядок', 'Shift + Enter'], ['Вставити зображення', 'Ctrl + V'], ['Закрити вікно', 'Esc'],
+  ['Зупинити генерацію', 'Кнопка Стоп'], ['Експорт чату', 'Кнопка Експорт'], ['Перевірка оновлень', 'Налаштування']
+];
+function toggleShortcuts() {
+  modal('Гарячі клавіші MatirqHub',
+    `<div style="font-size:12px;color:#9aa2b8;margin-top:8px">Клавіші працюють у межах застосунку.</div><div class="shortcut-sheet">${SHORTCUTS.map(([l, k]) => `<div class="shortcut-row"><span>${escapeHtml(l)}</span><kbd>${escapeHtml(k)}</kbd></div>`).join('')}</div>`);
+}
+
+/* ------------------------------------------------------------- analytics */
+function viewAnalytics() {
+  const sessions = state.sessions;
+  const msgs = sessions.flatMap(s => s.messages || []);
+  const userMsgs = msgs.filter(m => m.role === 'user').length;
+  const words = msgs.reduce((a, m) => a + String(m.text || '').trim().split(/\s+/).filter(Boolean).length, 0);
+  const events = msgs.flatMap(m => m.agentEvents || []);
+  const files = new Set(events.map(e => e.file).filter(Boolean));
+  const thoughts = events.filter(e => e.type === 'Thought').length;
+  const tools = Object.entries(state.toolCounts || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const active = [...sessions].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 7);
+  const maxMsgs = Math.max(1, ...active.map(s => (s.messages || []).length));
+  const maxTools = Math.max(1, ...tools.map(t => t[1]));
+  const maxSession = Math.max(1, ...sessions.map(s => (s.messages || []).length));
+
+  const cards = [
+    ['Чати', sessions.length, `${sessions.filter(s => s.pinned).length} закріплено`, 'brain'],
+    ['Повідомлення', msgs.length, `${userMsgs} ваших · ${msgs.length - userMsgs} AI`, 'chat'],
+    ['Слів у чатах', words, 'Підсумок текстів', 'code'],
+    ['Дій агента', state.totalTools || 0, `${events.length} подій`, 'rocket'],
+    ['Файлів змінено', files.size, 'У поточних сесіях', 'folder'],
+    ['Думок AI', thoughts, 'Записаних думок', 'sparkles']
+  ].map(([k, v, s, ic]) => `<div class="stat-card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${escapeHtml(s)} ${icon(ic, 'icon sm')}</div></div>`).join('');
+
+  const bar = active.map(s => {
+    const n = (s.messages || []).length;
+    return `<div class="bar-col" title="${escapeHtml(s.title)}"><div class="val">${n}</div><div class="bar" style="height:${Math.max(4, Math.round(n / maxMsgs * 100))}%"></div><div class="lbl">${escapeHtml(String(s.title || '').slice(0, 7))}</div></div>`;
+  }).join('') || `<div class="session-empty">Ще немає чатів</div>`;
+
+  const toolRows = tools.length ? tools.slice(0, 6).map(([k, v]) => `<div class="hbar"><span class="name">${escapeHtml(k)}</span><span class="track"><i class="fill" style="display:block;width:${Math.round(v / maxTools * 100)}%"></i></span><span class="num">${v}</span></div>`).join('') : `<div class="session-empty">Дії агента з'являться під час роботи AI</div>`;
+  const sessionRows = [...sessions].sort((a, b) => (b.messages?.length || 0) - (a.messages?.length || 0)).slice(0, 5).map(s => {
+    const n = (s.messages || []).length;
+    return `<div class="hbar"><span class="name" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</span><span class="track"><i class="fill" style="display:block;width:${Math.round(n / maxSession * 100)}%"></i></span><span class="num">${n}</span></div>`;
+  }).join('') || `<div class="session-empty">Немає даних</div>`;
+
+  return `<div class="section-title" style="margin-bottom:4px">Аналітика MatirqHub</div>
+    <div style="font-size:12px;color:#8f96b2;margin-bottom:12px">Реальні дані з ваших локальних чатів та активності агента.</div>
+    <div class="analytics-grid">${cards}</div>
+    <div class="chart-panel"><div class="chart-title">Активність останніх чатів (повідомлення)</div><div class="bar-chart">${bar}</div></div>
+    <div class="chart-panel"><div class="chart-title">Інструменти агента</div>${toolRows}</div>
+    <div class="chart-panel"><div class="chart-title">Найактивніші чати</div>${sessionRows}</div>
+    <div class="chart-panel"><div class="chart-title">Дані та резервні копії</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn" data-export-all>${icon('copy','icon sm')} Експортувати всі чати (JSON)</button>
+        <button class="btn ghost" data-import>${icon('folder','icon sm')} Імпортувати чати (JSON)</button>
+      </div>
+      <div style="font-size:11px;color:#8289a5;margin-top:10px">Експорт/імпорт працює через системний діалог файлів. Дані зберігаються локально.</div>
+    </div>`;
+}
+
+function bindAnalytics() {
+  const c = $('#content');
+  const all = $('[data-export-all]', c); if (all) all.onclick = () => exportSessions(true);
+  const imp = $('[data-import]', c); if (imp) imp.onclick = importSessions;
 }
 
 /* ------------------------------------------------------------- dashboard */
@@ -284,7 +487,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v5.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v6.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -497,7 +700,9 @@ function renderChatPage(c) {
       <button class="btn ghost" id="chatWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">${icon('folder','icon sm')} ${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Папка')}</button>
       <button class="btn ghost" id="chatStop" style="margin-left:auto" ${state.streaming ? '' : 'disabled'}>${icon('stop','icon sm')} Зупинити</button>
       <button class="btn ghost focus-btn ${document.getElementById('shell')?.classList.contains('focus-mode') ? 'active' : ''}" id="chatFocus" title="Фокус-режим (Ctrl+Shift+F)">${icon('panel','icon sm')} Фокус</button>
-      <button class="btn ghost" id="chatRegen">${icon('refresh','icon sm')} Регенерувати</button></div>
+      <button class="btn ghost" id="chatRegen">${icon('refresh','icon sm')} Регенерувати</button>
+      <button class="btn ghost" id="chatExport" title="Експортувати чат у JSON">${icon('copy','icon sm')} Експорт</button></div>
+    ${state.chatSearchOpen ? `<div class="chat-search-bar"><img class="icon sm" src="assets/icons/search.png" alt=""><input id="chatSearchInput" placeholder="Пошук у чаті..." value="${escapeHtml(state.chatSearchQuery)}"><span class="cs-count" id="chatSearchCount">0/0</span><button id="chatSearchPrev" title="Попередній">↑</button><button id="chatSearchNext" title="Наступний">↓</button><button id="chatSearchClose" title="Закрити">✕</button></div>` : ''}
     <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
       <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
       <div class="md">${markdown(m.text)}</div>
@@ -524,6 +729,17 @@ function renderChatPage(c) {
   $('#chatRegen', c).onclick = () => regenerate();
   const focusBtn = $('#chatFocus', c);
   if (focusBtn) focusBtn.onclick = () => toggleFocusMode();
+  const expBtn = $('#chatExport', c);
+  if (expBtn) expBtn.onclick = () => exportSessions(false);
+  if (state.chatSearchOpen) {
+    const si = $('#chatSearchInput', c);
+    if (si) si.oninput = () => { state.chatSearchQuery = si.value; applyChatSearch(); };
+    const prev = $('#chatSearchPrev', c); if (prev) prev.onclick = () => jumpChatSearch(-1);
+    const next = $('#chatSearchNext', c); if (next) next.onclick = () => jumpChatSearch(1);
+    const close = $('#chatSearchClose', c); if (close) close.onclick = () => toggleChatSearch();
+    if (si) si.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); jumpChatSearch(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') { e.preventDefault(); toggleChatSearch(); } };
+    applyChatSearch();
+  }
   $('#chatWorkDir', c).onclick = async () => {
     const p = await api.pickFolder();
     if (!p) return;
@@ -894,6 +1110,11 @@ function paletteCommands() {
     { icon:'update', label:'Перевірити оновлення', hint:'Дія', run: () => { go('settings'); setTimeout(checkUpdate, 50); } },
     { icon:'sparkles', label:'Перемкнути Reduce Motion', hint:'Дія', run: () => { state.settings.reduceMotion=!state.settings.reduceMotion; saveSettings(); document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion); toast(state.settings.reduceMotion?'Анімації зменшено':'Анімації увімкнено'); } },
     { icon:'panel', label:'Фокус-режим (Zen)', hint:'Дія', run: () => toggleFocusMode() },
+    { icon:'brain', label:'Відкрити Аналітику', hint:'Сторінка', run: () => go('analytics') },
+    { icon:'search', label:'Пошук у чаті', hint:'Дія', run: () => toggleChatSearch() },
+    { icon:'copy', label:'Експортувати всі чати', hint:'Дія', run: () => exportSessions(true) },
+    { icon:'folder', label:'Імпортувати чати (JSON)', hint:'Дія', run: importSessions },
+    { icon:'code', label:'Гарячі клавіші', hint:'Довідка', run: toggleShortcuts },
   ];
   const sessions = state.sessions.slice(0,6).map(s => ({ icon:'chat', label:`Чат: ${s.title}`, hint:'Сесія', run: () => { state.activeSessionId=s.id; persistSessions(); go('chats'); } }));
   return [...actions, ...nav, ...sessions];
@@ -960,6 +1181,10 @@ async function boot() {
   $('#exitBtn').onclick = () => api.close();
   $('#topPanelBtn').onclick = () => { const sh = $('#shell'); sh.classList.toggle('no-right'); };
   $('#topMoreBtn').onclick = () => go('settings');
+  const ss = $('#sessionSearch');
+  if (ss) ss.oninput = () => { state.sessionFilter = ss.value; renderSidebarSessions(); };
+  const shBtn = $('#topShortcuts');
+  if (shBtn) shBtn.onclick = toggleShortcuts;
   $('#newChatBtn').onclick = createChat;
   $('#winMin').onclick = () => api.minimize();
   $('#winMax').onclick = () => api.maximize();
@@ -972,6 +1197,8 @@ async function boot() {
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.open ? closePalette() : openPalette(); return; }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFocusMode(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleChatSearch(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === '/') { e.preventDefault(); toggleShortcuts(); return; }
     if (!palette.open) return;
     if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
     if (e.key === 'ArrowDown') { e.preventDefault(); palette.idx = Math.min(palette.items.length-1, palette.idx+1); renderPalette(); }
