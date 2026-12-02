@@ -50,8 +50,69 @@ const icon = (name, cls = 'icon') => `<img class="${cls}" src="assets/icons/${na
 const ICON_MAP = { '🤔':'bot','🔍':'search','📖':'projects','⚙️':'settings','▶️':'send','🖼':'image','📁':'folder','✓':'check','⚠️':'warn','⏹':'stop','🧠':'brain','✨':'sparkles','🚀':'rocket','💬':'chat','🎮':'game' };
 const iconHtml = (v) => { const n = ICON_MAP[v] || v; return /^[a-z0-9-]+$/.test(n) ? icon(n, 'icon sm') : escapeHtml(v || '•'); };
 
+function stripChoiceBlock(src) {
+  const lines = String(src || '').split('\n');
+  const out = []; let skipping = false;
+  for (const line of lines) {
+    if (!skipping && /^\s*(ВИБІР|ВИБОР|CHOICE|Вибір|Choice)\s*:/i.test(line)) { skipping = true; continue; }
+    if (skipping) {
+      if (/^\s*$/.test(line)) { skipping = false; continue; }
+      if (/^\s*(?:\d+[\)\.\:]\s+|[-*•]\s+)/.test(line)) continue;
+      skipping = false; out.push(line); continue;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+function parseChoices(text) {
+  const s = String(text || '');
+  let question = '', after = '';
+  const m = s.match(/(?:^|\n)[ \t]*(?:ВИБІР|ВИБОР|CHOICE|Вибір|Choice)[ \t]*:[ \t]*(.*)/i);
+  if (m) {
+    question = (m[1] || '').trim();
+    after = s.slice(m.index + m[0].length);
+  } else {
+    if (!/(що краще|який варіант|обери|вибери|variants?|choose|which is better)/i.test(s)) return null;
+    const lines = s.split(/\r?\n/);
+    const start = lines.findIndex(l => /^\s*\d+[\)\.\:]\s+/.test(l));
+    if (start < 0) return null;
+    question = (lines[start - 1] || '').trim().slice(0, 140) || 'Оберіть варіант:';
+    after = lines.slice(start).join('\n');
+  }
+  const options = [];
+  for (const raw of after.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) { if (options.length) break; continue; }
+    const om = line.match(/^(?:(\d+)[\)\.\:]\s*|[-*•]\s+)(.+)$/);
+    if (!om) { if (options.length) break; continue; }
+    options.push({ n: options.length + 1, text: om[2].trim() });
+  }
+  if (options.length < 2) return null;
+  return { question: question || 'Оберіть варіант:', options };
+}
+function chooseOption(msgIndex, optIndex) {
+  const s = activeSession(); const m = s?.messages?.[msgIndex];
+  if (!m || m.role === 'user' || m.choice != null) return;
+  const ch = parseChoices(m.text); const opt = ch?.options?.[optIndex];
+  if (!opt) return;
+  m.choice = optIndex; s.updated = Date.now(); persistSessions();
+  toast(`Обрано варіант ${opt.n}`);
+  if (state.route === 'chats') render(); else if (state.route === 'dashboard') renderRightPanel();
+  sendMessage(`Обираю варіант ${opt.n}: ${opt.text}\n\nПродовжуй саме з цим варіантом. Якщо потрібні додаткові рішення — знову запропонуй варіанти для вибору.`);
+}
+function choicesHtml(m, i) {
+  const ch = parseChoices(m.text); if (!ch) return '';
+  if (m.choice != null) {
+    const opt = ch.options[m.choice];
+    return `<div class="choice-block"><div class="choice-done">✅ Обрано: варіант ${opt?.n ?? m.choice + 1} — ${escapeHtml(shortText(opt?.text || '', 90))}</div></div>`;
+  }
+  return `<div class="choice-block"><div class="choice-q">${escapeHtml(ch.question)}</div><div class="choice-btns">${ch.options.map((o, idx) =>
+    `<button class="choice-btn" data-choose="${idx}" data-msg="${i}" title="${escapeHtml(o.text)}"><b>${o.n}.</b><span>${escapeHtml(shortText(o.text, 72))}</span></button>`
+  ).join('')}</div></div>`;
+}
+
 function markdown(src) {
-  let s = escapeHtml(src);
+  let s = escapeHtml(stripChoiceBlock(src));
   const fences = [];
   s = s.replace(/```(\w*)\n([\s\S]*?)```/g, (_m, lang, code) => {
     const i = fences.length;
@@ -487,7 +548,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v6.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v6.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -593,7 +654,7 @@ function renderRightPanel() {
           <span class="rp-time">${m?.time || ''}</span></div>`;
       }).join('')}</div>
       <div class="rp-welcome"><div class="who">MatirqGPT</div><b>Привіт! 👋</b><p>Я твій AI-помічник у MatirqHub.<br>Чим можу допомогти?</p></div>
-      <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-q="Оптимізуй гру">Оптимізувати</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
+      <div class="quick-actions"><button data-q="Створи гру">Створити гру</button><button data-tpl-send="0">⚡ Оптимізуй (варіанти)</button><button data-q="Смешай ігри">Смешать ігри</button><button data-q="Допомога">Помощь</button></div>
       <div class="rp-workdir" id="rpWorkDir" title="${escapeHtml(state.settings.workDir || 'Обрати робочу папку')}">${icon('folder','icon sm')} <span>${escapeHtml(state.settings.workDir ? state.settings.workDir.split(/[\\\\/]/).pop() : 'Обрати робочу папку')}</span></div>
       <div class="rp-live-status ${state.statusDone ? 'done' : ''}" id="rpStatus">${(state.streaming || state.chatStatus) ? escapeHtml(state.chatStatus || 'Думаю...') : ''}</div>
       ${state.attachedImage ? `<div class="attach-chip" id="attachChip">${icon('image','icon sm')} ${escapeHtml(state.attachedImage.split('\\').pop())} <span>✕</span></div>` : ''}
@@ -615,6 +676,7 @@ function renderRightPanel() {
       };
       $$('.rp-session', body).forEach(n => n.onclick = () => { state.activeSessionId = n.dataset.id; persistSessions(); renderRightPanel(); });
       $$('[data-q]', body).forEach(b => b.onclick = () => sendMessage(b.dataset.q));
+      $$('[data-tpl-send]', body).forEach(b => b.onclick = () => sendMessage(PROMPT_TEMPLATES[+b.dataset.tplSend]?.text || ''));
       $('#rpSend', body).onclick = () => {
         const v = $('#rpInput', body).value.trim(); if (v) { $('#rpInput', body).value = ''; sendMessage(v); }
       };
@@ -645,6 +707,8 @@ function createChat() {
 
 /* ------------------------------------------------------------- prompt templates */
 const PROMPT_TEMPLATES = [
+  { icon: 'rocket', label: 'Оптимізуй будь-якою ціною', text: 'Перероби та оптимізуй код/проєкт будь-якою ціною, але НЕ змінюй файли, поки я не оберу варіант. Спочатку запропонуй мінімум 3 різні підходи — від безпечного до радикального. Для кожного вкажи: суть, плюси, мінуси, ризики, очікуваний приріст і вартість (час/ресурси). Потім обов’язково додай блок у точному форматі:\nВИБІР:\n1) Коротка назва — суть\n2) Коротка назва — суть\n3) Коротка назва — суть\nі спитай, який варіант я обираю.' },
+  { icon: 'brain', label: 'Що краще? Порівняй', text: 'Порівняй можливі підходи до цієї задачі та чітко скажи, що краще і коли. Для кожного варіанту наведи плюси, мінуси та коли його варто обрати. Наприкінці додай блок:\nВИБІР:\n1) Варіант — суть\n2) Варіант — суть\n3) Варіант — суть\nі спитай мене, який варіант обрати. Поки я не відповім — нічого не змінюй.' },
   { icon: 'sparkles', label: 'Поясни код', text: 'Поясни цей код просто і коротко: що він робить, як працює, і де можливі проблеми.' },
   { icon: 'search', label: 'Знайди баг', text: 'Знайди можливі баги, edge-cases і проблеми безпеки в цьому коді. Запропонуй конкретні фікси.' },
   { icon: 'code', label: 'Рефакторинг', text: 'Зроби рефакторинг цього коду: покращ читабельність, структуру і назви, без зміни поведінки.' },
@@ -706,6 +770,7 @@ function renderChatPage(c) {
     <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
       <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
       <div class="md">${markdown(m.text)}</div>
+      ${m.role !== 'user' ? choicesHtml(m, i) : ''}
       ${(m.agentEvents && m.agentEvents.length) ? `<details class="agent-history"><summary>Активність агента · ${m.totalTools || m.agentEvents.length} дій</summary>${activityPanelHtml(m.agentEvents, { live:false })}</details>` : (m.activities && m.activities.length ? `<div class="activity-trace">${m.activities.map(a => activityRow(a)).join('')}</div>` : '')}
       <div class="msg-actions"><button data-copy="${i}">Копіювати</button>${m.role === 'assistant' ? `<button data-regen="${i}">↻ Повторити</button>` : ''}</div></div>`).join('')}
       ${state.streaming ? `<div id="activityCard">${activityPanelHtml(state.agentEvents, { live: true })}</div>
@@ -752,6 +817,7 @@ function renderChatPage(c) {
   if (tplBtnChat) tplBtnChat.onclick = (e) => { e.stopPropagation(); toggleTplMenu('tplBtnChat', 'chatInput'); };
   const chatChip = $('#chatAttachChip', c);
   if (chatChip) chatChip.onclick = () => { state.attachedImage = ''; if (state.route === 'chats') render(); };
+  $$('[data-choose]', c).forEach(b => b.onclick = () => chooseOption(+b.dataset.msg, +b.dataset.choose));
   $$('[data-copy]', c).forEach(b => b.onclick = () => {
     const m = activeSession()?.messages[+b.dataset.copy];
     navigator.clipboard?.writeText(m?.text || '');
