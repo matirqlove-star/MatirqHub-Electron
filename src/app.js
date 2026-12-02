@@ -590,7 +590,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v6.2</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v6.3</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
