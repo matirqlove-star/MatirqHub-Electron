@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '5.1.4';
+const APP_VERSION = '6.0.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -81,6 +81,33 @@ ipcMain.handle('dialog:pick-folder', async () => {
 ipcMain.handle('dialog:pick-file', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] });
   return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('dialog:save-file', async (_e, opts = {}) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: opts.title || 'Зберегти файл',
+    defaultPath: opts.defaultPath || 'MatirqHub',
+    filters: opts.filters || [{ name: 'Text', extensions: ['txt', 'md', 'json'] }]
+  });
+  return r.canceled ? null : r.filePath;
+});
+ipcMain.handle('dialog:pick-json', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('fs:read-text-file', async (_e, p) => {
+  try {
+    if (typeof p !== 'string') return { ok: false, error: 'Invalid path' };
+    const st = fs.statSync(p);
+    if (!st.isFile() || st.size > 20 * 1024 * 1024) return { ok: false, error: 'File too large or invalid' };
+    return { ok: true, data: fs.readFileSync(p, 'utf8') };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('fs:write-text-file', async (_e, p, data) => {
+  try {
+    if (typeof p !== 'string' || typeof data !== 'string') return { ok: false, error: 'Invalid input' };
+    fs.writeFileSync(p, data, 'utf8');
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle('clipboard:save-image', async (_e, payload = {}) => {
   try {
