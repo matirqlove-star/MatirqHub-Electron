@@ -545,3 +545,12 @@ mark.cs-cur{background:rgba(168,85,255,.6);box-shadow:0 0 0 1px rgba(190,160,255
 .shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);font-size:12px;color:#d6dae9}
 kbd{font-family:inherit;font-size:10px;background:rgba(168,85,255,.18);border:1px solid rgba(190,160,255,.25);color:#efe7ff;border-radius:6px;padding:3px 7px;white-space:nowrap}
 #modalRoot .modal{max-height:82vh;overflow:auto}
+
+/* Choice buttons for agent proposals */
+.choice-block{margin:8px 0 2px;padding:10px 12px;border:1px solid rgba(190,160,255,.20);border-radius:14px;background:linear-gradient(145deg,rgba(168,85,255,.10),rgba(255,255,255,.02));backdrop-filter:blur(8px)}
+.choice-q{font-size:11px;color:#cdbdf0;margin-bottom:8px}
+.choice-btns{display:flex;flex-wrap:wrap;gap:8px}
+.choice-btn{display:flex;align-items:center;gap:6px;max-width:100%;border:1px solid rgba(190,160,255,.25);background:rgba(168,85,255,.10);color:#eae2ff;border-radius:10px;padding:8px 11px;font-size:11px;cursor:pointer;text-align:left;transition:.18s}
+.choice-btn b{color:#fff;flex:none}
+.choice-btn:hover{background:rgba(168,85,255,.26);border-color:rgba(190,160,255,.5);transform:translateY(-1px)}
+.choice-done{font-size:11px;color:#9fe0b8}
