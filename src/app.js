@@ -9,7 +9,7 @@ const state = {
     provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
     key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
     playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: '',
-    diagWebhook: '', diagAutoSend: false
+    diagWebhook: '', diagAutoSend: false, telegramToken: '', telegramChatId: ''
   },
   sessions: [],
   activeSessionId: null,
@@ -232,6 +232,55 @@ function toast(text) {
   el.className = 'toast'; el.textContent = text;
   $('#toasts').appendChild(el);
   setTimeout(() => el.remove(), 3200);
+}
+function tgStatus(msg) {
+  const el = $('#tgStatus'); if (el) el.textContent = msg;
+  toast(msg);
+}
+function tgCreds() {
+  return {
+    token: ($('#setTgToken')?.value ?? state.settings.telegramToken ?? '').trim(),
+    chatId: ($('#setTgChat')?.value ?? state.settings.telegramChatId ?? '').trim()
+  };
+}
+async function tgTest() {
+  const { token, chatId } = tgCreds();
+  tgStatus('Перевіряю Telegram...');
+  const r = await api.telegramTest({ token, chatId });
+  if (!r?.ok) return tgStatus('❌ ' + (r?.error || 'помилка'));
+  if (r.detected && $('#setTgChat')) $('#setTgChat').value = r.detected;
+  state.settings.telegramToken = token; state.settings.telegramChatId = r.chatId || chatId; saveSettings();
+  tgStatus(`✅ @${r.bot} · chat ${r.chatId || 'не визначено'}${r.detected ? ' (знайдено автоматично)' : ''}`);
+}
+async function tgSendOne(kind) {
+  const { token, chatId } = tgCreds();
+  if (!token || !chatId) { tgStatus('Спочатку вкажіть Bot token і Chat ID'); return false; }
+  let payload;
+  if (kind === 'screen') {
+    tgStatus('Роблю скріншот...');
+    const cap = await api.diagCapture();
+    if (!cap?.ok) { tgStatus('❌ Скріншот: ' + (cap?.error || '')); return false; }
+    payload = { type: 'photo', fileBase64: cap.screenshot, caption: `📸 MatirqHub · ${new Date().toLocaleString('uk-UA')}` };
+  } else {
+    tgStatus('Збираю логи...');
+    const r = await api.diagGetLogs();
+    const text = r?.ok && r.logs?.length
+      ? r.logs.map(l => `[${l.t}] ${l.level} ${l.msg}${l.extra ? ' | ' + l.extra : ''}`).join('\n')
+      : 'Логи недоступні';
+    payload = { type: 'log', text, fileName: `matirqhub-${Date.now()}.log`, caption: `📄 Логи MatirqHub · ${new Date().toLocaleString('uk-UA')}` };
+  }
+  const res = await api.telegramSend({ ...payload, token, chatId });
+  if (!res?.ok) { tgStatus('❌ ' + (res?.error || 'помилка надсилання')); return false; }
+  tgStatus(kind === 'screen' ? '✅ Скріншот надіслано в Telegram' : '✅ Логи надіслано в Telegram');
+  return true;
+}
+async function tgSend(kind) {
+  if (kind === 'both') {
+    const a = await tgSendOne('screen'); const b = await tgSendOne('log');
+    if (a && b) tgStatus('✅ Скріншот і логи надіслано в Telegram');
+    return;
+  }
+  await tgSendOne(kind);
 }
 function modal(title, bodyHtml, onOk) {
   const root = $('#modalRoot');
@@ -461,7 +510,7 @@ const SHORTCUTS = [
   ['Швидка команда', 'Ctrl + K'], ['Фокус-режим', 'Ctrl + Shift + F'], ['Пошук у чаті', 'Ctrl + F'],
   ['Гарячі клавіші', 'Ctrl + /'], ['Новий чат', 'Новий чат (sidebar)'], ['Надіслати', 'Enter'],
   ['Новий рядок', 'Shift + Enter'], ['Вставити зображення', 'Ctrl + V'], ['Закрити вікно', 'Esc'],
-  ['Зупинити генерацію', 'Кнопка Стоп'], ['Експорт чату', 'Кнопка Експорт'], ['Перевірка оновлень', 'Налаштування']
+  ['Зупинити генерацію', 'Кнопка Стоп'], ['Експорт чату', 'Кнопка Експорт'], ['Скрін у Telegram', 'Кнопка 📸'], ['Перевірка оновлень', 'Налаштування']
 ];
 function toggleShortcuts() {
   modal('Гарячі клавіші MatirqHub',
@@ -548,7 +597,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v6.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v6.2</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -1042,7 +1091,18 @@ function viewSettings() {
     <div class="field"><label>Webhook URL (Discord/HTTP)</label><input id="setDiagWebhook" value="${escapeHtml(st.diagWebhook || '')}" placeholder="https://discord.com/api/webhooks/... або https://..."></div>
     <div class="toggle-row"><span>Авто-відправка звіту при помилці</span><div class="switch ${st.diagAutoSend ? 'on' : ''}" id="swDiagAuto"></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sendDiag">Надіслати звіт зараз</button><button class="btn ghost" id="viewDiag">Показати логи</button></div>
-    <div class="log" id="diagLog" style="margin-top:12px;max-height:180px;overflow:auto"></div></div>`;
+    <div class="log" id="diagLog" style="margin-top:12px;max-height:180px;overflow:auto"></div></div>
+  <div class="panel" style="margin-top:14px"><h3>Telegram Bot</h3>
+    <div style="font-size:11px;color:#8f96b2;margin-bottom:10px">Токен зберігається локально й не потрапляє в логи. Напишіть боту будь-яке повідомлення, потім натисніть «Перевірити» — Chat ID визначиться автоматично.</div>
+    <div class="field"><label>Bot token (от BotFather)</label><input id="setTgToken" type="password" value="${escapeHtml(st.telegramToken || '')}" placeholder="123456:AA..."></div>
+    <div class="field"><label>Chat ID</label><input id="setTgChat" value="${escapeHtml(st.telegramChatId || '')}" placeholder="Наприклад 123456789"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="tgTest">Перевірити / знайти chat</button>
+      <button class="btn ghost" id="tgScreen">📸 Скрін у Telegram</button>
+      <button class="btn ghost" id="tgLog">📄 Логи в Telegram</button>
+      <button class="btn ghost" id="tgBoth">📦 Скрін + логи</button>
+    </div>
+    <div class="log" id="tgStatus" style="margin-top:12px;min-height:20px"></div></div>`;
 }
 function bindSettings() {
   $('#swOpencode').onclick = e => { state.settings.useOpencode = !state.settings.useOpencode; e.currentTarget.classList.toggle('on', state.settings.useOpencode); saveSettings(); };
@@ -1058,7 +1118,8 @@ function bindSettings() {
       workDir: $('#setWorkDir').value.trim(),
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
       model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim(),
-      diagWebhook: $('#setDiagWebhook').value.trim()
+      diagWebhook: $('#setDiagWebhook').value.trim(),
+      telegramToken: $('#setTgToken').value.trim(), telegramChatId: $('#setTgChat').value.trim()
     });
     saveSettings(); toast('Налаштування збережено');
   };
@@ -1096,6 +1157,10 @@ function bindSettings() {
     $('#diagLog').textContent = r.ok ? '✅ Звіт надіслано' : '❌ ' + r.error;
     toast(r.ok ? 'Діагностичний звіт надіслано' : 'Помилка діагностики: ' + r.error);
   };
+  $('#tgTest').onclick = tgTest;
+  $('#tgScreen').onclick = () => tgSend('screen');
+  $('#tgLog').onclick = () => tgSend('log');
+  $('#tgBoth').onclick = () => tgSend('both');
 }
 
 /* ------------------------------------------------------------- OTA */
@@ -1181,6 +1246,10 @@ function paletteCommands() {
     { icon:'copy', label:'Експортувати всі чати', hint:'Дія', run: () => exportSessions(true) },
     { icon:'folder', label:'Імпортувати чати (JSON)', hint:'Дія', run: importSessions },
     { icon:'code', label:'Гарячі клавіші', hint:'Довідка', run: toggleShortcuts },
+    { icon:'image', label:'Надіслати скрін у Telegram', hint:'Telegram', run: () => tgSend('screen') },
+    { icon:'file', label:'Надіслати логи в Telegram', hint:'Telegram', run: () => tgSend('log') },
+    { icon:'rocket', label:'Надіслати скрін + логи в Telegram', hint:'Telegram', run: () => tgSend('both') },
+    { icon:'settings', label:'Налаштувати Telegram Bot', hint:'Telegram', run: () => go('settings') },
   ];
   const sessions = state.sessions.slice(0,6).map(s => ({ icon:'chat', label:`Чат: ${s.title}`, hint:'Сесія', run: () => { state.activeSessionId=s.id; persistSessions(); go('chats'); } }));
   return [...actions, ...nav, ...sessions];
@@ -1251,6 +1320,8 @@ async function boot() {
   if (ss) ss.oninput = () => { state.sessionFilter = ss.value; renderSidebarSessions(); };
   const shBtn = $('#topShortcuts');
   if (shBtn) shBtn.onclick = toggleShortcuts;
+  const tgBtn = $('#topTelegram');
+  if (tgBtn) tgBtn.onclick = () => tgSend('screen');
   $('#newChatBtn').onclick = createChat;
   $('#winMin').onclick = () => api.minimize();
   $('#winMax').onclick = () => api.maximize();
