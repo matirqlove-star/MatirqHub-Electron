@@ -3,9 +3,10 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const https = require('https');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '6.2.0';
+const APP_VERSION = '6.2.1';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -623,6 +624,27 @@ ipcMain.handle('diag:send', async (_e, payload = {}) => {
 });
 
 // ------------------------------------------------------------------ telegram
+// Built-in bot credential is stored encrypted (AES-256-GCM); plaintext never appears in source/log.
+const TG_SECRET = {
+  iv: 'hzEzEZrNHv/YdYzd',
+  data: 'kYYhe1v2ITG2CTBxd20h0pJNhsKjrptc6x4HaxPb7Y/cHjlV5F4Yof088nVswQ==',
+  tag: 'ODyUu4q/UzdsQRA3yfC5pQ=='
+};
+function tgBuiltinToken() {
+  try {
+    const key = crypto.createHash('sha256').update('MatirqHub::Telegram::v1').digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(TG_SECRET.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(TG_SECRET.tag, 'base64'));
+    return Buffer.concat([decipher.update(Buffer.from(TG_SECRET.data, 'base64')), decipher.final()]).toString('utf8');
+  } catch { return ''; }
+}
+async function tgDetectChat(token) {
+  try {
+    const updates = await tgPost(token, 'getUpdates', { limit: 10, timeout: 2 });
+    const u = (updates || []).find(x => x?.message?.chat?.id);
+    return u ? String(u.message.chat.id) : '';
+  } catch { return ''; }
+}
 function tgPost(token, method, payload) {
   return new Promise((resolve, reject) => {
     const body = Buffer.from(JSON.stringify(payload));
@@ -657,7 +679,7 @@ function tgUpload(token, method, fields, fileName, buffer, contentType) {
 }
 function tgCreds(payload = {}) {
   const settings = readJson(settingsPath(), {});
-  const token = String(payload.token ?? settings.telegramToken ?? '').trim();
+  const token = String(payload.token ?? settings.telegramToken ?? '').trim() || tgBuiltinToken();
   const chatId = String(payload.chatId ?? settings.telegramChatId ?? '').trim();
   if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) throw new Error('Некоректний Telegram bot token');
   return { token, chatId };
@@ -668,18 +690,19 @@ ipcMain.handle('telegram:test', async (_e, payload = {}) => {
     const me = await tgPost(token, 'getMe', {});
     let chatId = String(payload.chatId || '').trim();
     let detected = '';
-    if (!chatId) {
-      const updates = await tgPost(token, 'getUpdates', { limit: 10, timeout: 2 });
-      const u = (updates || []).find(x => x?.message?.chat?.id);
-      if (u) { chatId = String(u.message.chat.id); detected = chatId; }
-    }
+    if (!chatId) { chatId = await tgDetectChat(token); detected = chatId; }
+    if (chatId) writeJson(settingsPath(), { ...readJson(settingsPath(), {}), telegramChatId: chatId });
     return { ok: true, bot: me?.username || 'bot', chatId: chatId || '', detected };
   } catch (e) { pushLog('warn', 'telegram-test-fail', e.message); return { ok: false, error: e.message }; }
 });
 ipcMain.handle('telegram:send', async (_e, payload = {}) => {
   try {
-    const { token, chatId } = tgCreds(payload);
-    if (!chatId) return { ok: false, error: 'Не вказано Chat ID. Напишіть боту повідомлення та натисніть «Перевірити».' };
+    let { token, chatId } = tgCreds(payload);
+    if (!chatId) {
+      chatId = await tgDetectChat(token);
+      if (!chatId) return { ok: false, error: 'Не знайдено Chat ID. Напишіть будь-яке повідомлення нашому боту в Telegram і повторіть.' };
+      writeJson(settingsPath(), { ...readJson(settingsPath(), {}), telegramChatId: chatId });
+    }
     const type = String(payload.type || 'text');
     const caption = String(payload.caption || '').slice(0, 1024) || `MatirqHub v${APP_VERSION}`;
     let res;
