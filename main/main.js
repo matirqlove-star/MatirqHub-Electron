@@ -5,7 +5,7 @@ const os = require('os');
 const https = require('https');
 const { spawn } = require('child_process');
 
-const APP_VERSION = '6.1.0';
+const APP_VERSION = '6.2.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -131,7 +131,8 @@ ipcMain.handle('shell:open-external', async (_e, url) => shell.openExternal(url)
 ipcMain.handle('settings:get', () => readJson(settingsPath(), {
   provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
   key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
-  playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: '', diagWebhook: '', diagAutoSend: false
+  playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: '', diagWebhook: '', diagAutoSend: false,
+  telegramToken: '', telegramChatId: ''
 }));
 ipcMain.handle('settings:set', (_e, s) => writeJson(settingsPath(), s));
 
@@ -588,7 +589,7 @@ ipcMain.handle('diag:send', async (_e, payload = {}) => {
       version: APP_VERSION,
       time: new Date().toISOString(),
       platform: process.platform,
-      settings: { ...settings, key: maskSecret(settings.key) },
+      settings: { ...settings, key: maskSecret(settings.key), telegramToken: maskSecret(settings.telegramToken) },
       logs: APP_LOG.slice(-120),
       note: String(payload.note || '').slice(0, 500)
     };
@@ -619,6 +620,83 @@ ipcMain.handle('diag:send', async (_e, payload = {}) => {
     pushLog('info', 'diag-send-ok');
     return { ok: true };
   } catch (e) { pushLog('error', 'diag-send-fail', e.message); return { ok: false, error: e.message }; }
+});
+
+// ------------------------------------------------------------------ telegram
+function tgPost(token, method, payload) {
+  return new Promise((resolve, reject) => {
+    const body = Buffer.from(JSON.stringify(payload));
+    const req = https.request(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': body.length }
+    }, res => {
+      let s = ''; res.on('data', d => s += d.toString());
+      res.on('end', () => { try { const j = JSON.parse(s); j.ok ? resolve(j.result) : reject(new Error(j.description || 'Telegram API error')); } catch { reject(new Error(`HTTP ${res.statusCode}: ${s.slice(0, 200)}`)); } });
+    });
+    req.on('error', reject); req.write(body); req.end();
+  });
+}
+function tgUpload(token, method, fields, fileName, buffer, contentType) {
+  return new Promise((resolve, reject) => {
+    const boundary = '----MatirqHubTG' + Date.now();
+    const parts = [];
+    for (const [k, v] of Object.entries(fields)) {
+      parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${String(v)}\r\n`));
+    }
+    parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${method === 'sendPhoto' ? 'photo' : 'document'}"; filename="${fileName}"\r\nContent-Type: ${contentType}\r\n\r\n`));
+    parts.push(buffer);
+    parts.push(Buffer.from(`\r\n--${boundary}--\r\n`));
+    const body = Buffer.concat(parts);
+    const req = https.request(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST', headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'Content-Length': body.length }
+    }, res => {
+      let s = ''; res.on('data', d => s += d.toString());
+      res.on('end', () => { try { const j = JSON.parse(s); j.ok ? resolve(j.result) : reject(new Error(j.description || 'Telegram API error')); } catch { reject(new Error(`HTTP ${res.statusCode}: ${s.slice(0, 200)}`)); } });
+    });
+    req.on('error', reject); req.write(body); req.end();
+  });
+}
+function tgCreds(payload = {}) {
+  const settings = readJson(settingsPath(), {});
+  const token = String(payload.token ?? settings.telegramToken ?? '').trim();
+  const chatId = String(payload.chatId ?? settings.telegramChatId ?? '').trim();
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) throw new Error('Некоректний Telegram bot token');
+  return { token, chatId };
+}
+ipcMain.handle('telegram:test', async (_e, payload = {}) => {
+  try {
+    const { token } = tgCreds(payload);
+    const me = await tgPost(token, 'getMe', {});
+    let chatId = String(payload.chatId || '').trim();
+    let detected = '';
+    if (!chatId) {
+      const updates = await tgPost(token, 'getUpdates', { limit: 10, timeout: 2 });
+      const u = (updates || []).find(x => x?.message?.chat?.id);
+      if (u) { chatId = String(u.message.chat.id); detected = chatId; }
+    }
+    return { ok: true, bot: me?.username || 'bot', chatId: chatId || '', detected };
+  } catch (e) { pushLog('warn', 'telegram-test-fail', e.message); return { ok: false, error: e.message }; }
+});
+ipcMain.handle('telegram:send', async (_e, payload = {}) => {
+  try {
+    const { token, chatId } = tgCreds(payload);
+    if (!chatId) return { ok: false, error: 'Не вказано Chat ID. Напишіть боту повідомлення та натисніть «Перевірити».' };
+    const type = String(payload.type || 'text');
+    const caption = String(payload.caption || '').slice(0, 1024) || `MatirqHub v${APP_VERSION}`;
+    let res;
+    if (type === 'text') {
+      res = await tgPost(token, 'sendMessage', { chat_id: chatId, text: String(payload.text || '').slice(0, 4000) || caption });
+    } else if (type === 'photo') {
+      const buf = Buffer.from(String(payload.fileBase64 || ''), 'base64');
+      if (!buf.length) return { ok: false, error: 'Немає зображення для надсилання' };
+      res = await tgUpload(token, 'sendPhoto', { chat_id: chatId, caption }, `matirqhub-${Date.now()}.jpg`, buf, 'image/jpeg');
+    } else if (type === 'log') {
+      const buf = Buffer.from(String(payload.text || ''), 'utf8');
+      if (!buf.length) return { ok: false, error: 'Немає логів для надсилання' };
+      res = await tgUpload(token, 'sendDocument', { chat_id: chatId, caption }, String(payload.fileName || `matirqhub-v${APP_VERSION}.log`).replace(/[^\w.\-]/g, '_'), buf, 'text/plain');
+    } else return { ok: false, error: 'Невідомий тип повідомлення' };
+    pushLog('info', 'telegram-send-ok', type);
+    return { ok: true, messageId: res?.message_id };
+  } catch (e) { pushLog('warn', 'telegram-send-fail', e.message); return { ok: false, error: e.message }; }
 });
 
 ipcMain.handle('system:stats', async () => {
