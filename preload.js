@@ -1,4 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const inv = (channel) => (payload) => ipcRenderer.invoke(channel, payload);
 
 contextBridge.exposeInMainWorld('matirq', {
   // window controls
@@ -9,6 +10,7 @@ contextBridge.exposeInMainWorld('matirq', {
   // dialogs / shell
   pickFolder: () => ipcRenderer.invoke('dialog:pick-folder'),
   pickFile: () => ipcRenderer.invoke('dialog:pick-file'),
+  pickAnyFile: () => ipcRenderer.invoke('dialog:pick-any-file'),
   saveFile: (opts) => ipcRenderer.invoke('dialog:save-file', opts),
   pickJson: () => ipcRenderer.invoke('dialog:pick-json'),
   readTextFile: (p) => ipcRenderer.invoke('fs:read-text-file', p),
@@ -106,5 +108,21 @@ contextBridge.exposeInMainWorld('matirq', {
   autoApprove: (payload) => ipcRenderer.invoke('auto:approve', payload),
   autoCancel: () => ipcRenderer.invoke('auto:cancel'),
   autoRollback: () => ipcRenderer.invoke('auto:rollback'),
-  autoReport: () => ipcRenderer.invoke('auto:report')
+  autoReport: () => ipcRenderer.invoke('auto:report'),
+
+  // game studio: optimization, modding, binary lab, porting, migration
+  studioScan: inv('studio:scan'), studioLastScan: inv('studio:last-scan'),
+  studioProfiles: inv('studio:profiles'), studioHardware: inv('studio:hardware'),
+  studioOptimize: inv('studio:optimize'), studioBenchmark: inv('studio:benchmark'),
+  modList: inv('mod:list'), modGet: inv('mod:get'), modCreate: inv('mod:create'),
+  modUpdate: inv('mod:update'), modAddFiles: inv('mod:add-files'), modImport: inv('mod:import'),
+  modExport: inv('mod:export'), modBackup: inv('mod:backup'), modCompare: inv('mod:compare'),
+  modDelete: inv('mod:delete'), modToggle: inv('mod:toggle'), modCompat: inv('mod:compat'),
+  modOrder: inv('mod:order'), modAi: inv('mod:ai'),
+  binAnalyze: inv('bin:analyze'), binGhidraStatus: inv('bin:ghidra-status'),
+  binGhidraRun: inv('bin:ghidra-run'), binDiff: inv('bin:diff'),
+  portAnalyze: inv('port:analyze'), portTools: inv('port:tools'),
+  portAndroidProfile: inv('port:android-profile'), portBuild: inv('port:build'),
+  portApkInfo: inv('port:apk-info'), portInstall: inv('port:install'),
+  migrateAnalyze: inv('migrate:analyze'), migratePlan: inv('migrate:plan'), migrateAssets: inv('migrate:assets')
 });
