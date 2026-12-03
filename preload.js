@@ -74,5 +74,37 @@ contextBridge.exposeInMainWorld('matirq', {
   makeProject: (payload) => ipcRenderer.invoke('fs:make-project', payload),
   listProjects: () => ipcRenderer.invoke('fs:list-projects'),
   deleteProject: (id) => ipcRenderer.invoke('fs:delete-project', id),
-  makeWorkspace: (payload) => ipcRenderer.invoke('fs:make-workspace', payload)
+  makeWorkspace: (payload) => ipcRenderer.invoke('fs:make-workspace', payload),
+
+  // intelligence core: project brain, agents, autonomous mode
+  onIntelEvent: (cb) => {
+    const fn = (_e, data) => cb(data);
+    ipcRenderer.on('intel:event', fn);
+    return () => ipcRenderer.removeListener('intel:event', fn);
+  },
+  brainIndex: (payload) => ipcRenderer.invoke('brain:index', payload),
+  brainStatus: (payload) => ipcRenderer.invoke('brain:status', payload),
+  brainMap: (payload) => ipcRenderer.invoke('brain:map', payload),
+  brainFile: (payload) => ipcRenderer.invoke('brain:file', payload),
+  brainMemory: (payload) => ipcRenderer.invoke('brain:memory', payload),
+  brainSearch: (payload) => ipcRenderer.invoke('brain:search', payload),
+  brainImpact: (payload) => ipcRenderer.invoke('brain:impact', payload),
+  brainContext: (payload) => ipcRenderer.invoke('brain:context', payload),
+  agentsList: () => ipcRenderer.invoke('agents:list'),
+  agentsSetModel: (payload) => ipcRenderer.invoke('agents:set-model', payload),
+  agentsHistory: (payload) => ipcRenderer.invoke('agents:history', payload),
+  agentsMessages: (payload) => ipcRenderer.invoke('agents:messages', payload),
+  agentsSend: (payload) => ipcRenderer.invoke('agents:send', payload),
+  autoStart: (payload) => ipcRenderer.invoke('auto:start', payload),
+  autoStatus: () => ipcRenderer.invoke('auto:status'),
+  autoTask: (payload) => ipcRenderer.invoke('auto:task', payload),
+  autoPause: () => ipcRenderer.invoke('auto:pause'),
+  autoResume: () => ipcRenderer.invoke('auto:resume'),
+  autoStop: () => ipcRenderer.invoke('auto:stop'),
+  autoSkip: (payload) => ipcRenderer.invoke('auto:skip', payload),
+  autoRetry: (payload) => ipcRenderer.invoke('auto:retry', payload),
+  autoApprove: (payload) => ipcRenderer.invoke('auto:approve', payload),
+  autoCancel: () => ipcRenderer.invoke('auto:cancel'),
+  autoRollback: () => ipcRenderer.invoke('auto:rollback'),
+  autoReport: () => ipcRenderer.invoke('auto:report')
 });
