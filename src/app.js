@@ -306,6 +306,8 @@ function saveSettings() { api.setSettings(state.settings); }
 const ROUTES = {
   dashboard: 'project / MatirqGPT Chat', chats: 'project / Чаты', analytics: 'project / Аналітика',
   autonomous: 'project / Autonomous Mode', agents: 'project / Agent Manager', brain: 'project / Project Brain',
+  optstudio: 'project / Optimization Studio', modstudio: 'project / Modding Studio', reverselab: 'project / Reverse Engineering Lab',
+  porting: 'project / Game Porting Studio', migration: 'project / Engine Migration', apkbuild: 'project / APK Build Center',
   fusion: 'project / Game Fusion',
   decompiler: 'project / Декомпилятор', optimization: 'project / Оптимізація', reduce: 'project / Сжатие игры',
   graphics: 'project / Улучшение графики', projects: 'project / Проекты', profile: 'project / Профиль',
@@ -327,6 +329,12 @@ function render() {
     case 'autonomous': window.MHIntel?.renderAutonomous(c); break;
     case 'agents': window.MHIntel?.renderAgents(c); break;
     case 'brain': window.MHIntel?.renderBrain(c); break;
+    case 'optstudio': window.MHStudio?.renderOptimization(c); break;
+    case 'modstudio': window.MHStudio?.renderModding(c); break;
+    case 'reverselab': window.MHStudio?.renderReverse(c); break;
+    case 'porting': window.MHStudio?.renderPorting(c); break;
+    case 'migration': window.MHStudio?.renderMigration(c); break;
+    case 'apkbuild': window.MHStudio?.renderApk(c); break;
     case 'chats': {
       const prevInput = $('#chatInput')?.value || '';
       renderChatPage(c);
@@ -595,7 +603,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v7.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v8.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -1240,6 +1248,12 @@ function paletteCommands() {
     { icon:'rocket', label:'Autonomous Mode', hint:'Сторінка', run: () => go('autonomous') },
     { icon:'bot', label:'Agent Manager', hint:'Сторінка', run: () => go('agents') },
     { icon:'brain', label:'Project Brain', hint:'Сторінка', run: () => go('brain') },
+    { icon:'rocket', label:'Optimization Studio', hint:'Studio', run: () => go('optstudio') },
+    { icon:'game', label:'Modding Studio', hint:'Studio', run: () => go('modstudio') },
+    { icon:'decompiler', label:'Reverse Engineering Lab', hint:'Studio', run: () => go('reverselab') },
+    { icon:'fusion', label:'Game Porting Studio', hint:'Studio', run: () => go('porting') },
+    { icon:'refresh', label:'Engine Migration', hint:'Studio', run: () => go('migration') },
+    { icon:'optimization', label:'APK Build Center', hint:'Studio', run: () => go('apkbuild') },
     { icon:'search', label:'Пошук у чаті', hint:'Дія', run: () => toggleChatSearch() },
     { icon:'copy', label:'Експортувати всі чати', hint:'Дія', run: () => exportSessions(true) },
     { icon:'folder', label:'Імпортувати чати (JSON)', hint:'Дія', run: importSessions },
@@ -1304,6 +1318,7 @@ async function handlePasteImage(e) {
 /* ------------------------------------------------------------- boot */
 async function boot() {
   window.MHIntel?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go });
+  window.MHStudio?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go });
   state.settings = await api.getSettings();
   document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion);
   loadSessions();
