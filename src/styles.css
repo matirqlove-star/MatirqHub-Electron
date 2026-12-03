@@ -635,3 +635,19 @@ kbd{font-family:inherit;font-size:10px;background:rgba(168,85,255,.18);border:1p
 .mh-mem{border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:9px 11px;font-size:11px;color:#b4bbd1}
 .mh-mem b{color:#e7eaf5}
 .mh-dim{color:#7f879f;font-size:9.5px}
+
+/* ================= Game Studio UI ================= */
+.mh-select{border:1px solid rgba(255,255,255,.10);border-radius:10px;background:rgba(255,255,255,.04);color:#e7eaf5;padding:8px 11px;font-size:11px;outline:none}
+.mh-table{width:100%;border-collapse:collapse;font-size:10.5px;margin:6px 0}
+.mh-table th{text-align:left;color:#8f96b2;font-weight:500;text-transform:uppercase;letter-spacing:.03em;padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.10);white-space:nowrap}
+.mh-table td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.05);color:#c8cfe3;word-break:break-word}
+.mh-table tr:hover td{background:rgba(255,255,255,.03)}
+.mh-finding{border:1px solid rgba(255,255,255,.08);border-left-width:3px;border-radius:9px;padding:8px 10px;margin:6px 0;background:rgba(255,255,255,.02);font-size:11px;color:#c8cfe3}
+.mh-finding b{display:block;color:#e7eaf5;margin-bottom:2px}
+.mh-finding.high{border-left-color:#ff7799}
+.mh-finding.medium{border-left-color:#ffc857}
+.mh-finding.low,.mh-finding.info{border-left-color:#8b5cff}
+.mh-dim{color:#7d849e;font-size:10px}
+.mh-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}
+.mh-form label{display:flex;flex-direction:column;gap:4px;color:#9aa2b8;font-size:10px}
+.mh-form input,.mh-form textarea{border:1px solid rgba(255,255,255,.10);border-radius:9px;background:rgba(255,255,255,.04);color:#e7eaf5;padding:8px 10px;font-size:11px;outline:none;font-family:inherit}
