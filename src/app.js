@@ -304,7 +304,9 @@ function saveSettings() { api.setSettings(state.settings); }
 
 /* ------------------------------------------------------------- routing */
 const ROUTES = {
-  dashboard: 'project / MatirqGPT Chat', chats: 'project / Чаты', analytics: 'project / Аналітика', fusion: 'project / Game Fusion',
+  dashboard: 'project / MatirqGPT Chat', chats: 'project / Чаты', analytics: 'project / Аналітика',
+  autonomous: 'project / Autonomous Mode', agents: 'project / Agent Manager', brain: 'project / Project Brain',
+  fusion: 'project / Game Fusion',
   decompiler: 'project / Декомпилятор', optimization: 'project / Оптимізація', reduce: 'project / Сжатие игры',
   graphics: 'project / Улучшение графики', projects: 'project / Проекты', profile: 'project / Профиль',
   settings: 'project / Настройки'
@@ -322,6 +324,9 @@ function render() {
   switch (state.route) {
     case 'dashboard': c.innerHTML = viewDashboard(); bindDashboard(); break;
     case 'analytics': c.innerHTML = viewAnalytics(); bindAnalytics(); break;
+    case 'autonomous': window.MHIntel?.renderAutonomous(c); break;
+    case 'agents': window.MHIntel?.renderAgents(c); break;
+    case 'brain': window.MHIntel?.renderBrain(c); break;
     case 'chats': {
       const prevInput = $('#chatInput')?.value || '';
       renderChatPage(c);
@@ -590,7 +595,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v6.3</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v7.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -1232,6 +1237,9 @@ function paletteCommands() {
     { icon:'sparkles', label:'Перемкнути Reduce Motion', hint:'Дія', run: () => { state.settings.reduceMotion=!state.settings.reduceMotion; saveSettings(); document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion); toast(state.settings.reduceMotion?'Анімації зменшено':'Анімації увімкнено'); } },
     { icon:'panel', label:'Фокус-режим (Zen)', hint:'Дія', run: () => toggleFocusMode() },
     { icon:'brain', label:'Відкрити Аналітику', hint:'Сторінка', run: () => go('analytics') },
+    { icon:'rocket', label:'Autonomous Mode', hint:'Сторінка', run: () => go('autonomous') },
+    { icon:'bot', label:'Agent Manager', hint:'Сторінка', run: () => go('agents') },
+    { icon:'brain', label:'Project Brain', hint:'Сторінка', run: () => go('brain') },
     { icon:'search', label:'Пошук у чаті', hint:'Дія', run: () => toggleChatSearch() },
     { icon:'copy', label:'Експортувати всі чати', hint:'Дія', run: () => exportSessions(true) },
     { icon:'folder', label:'Імпортувати чати (JSON)', hint:'Дія', run: importSessions },
@@ -1295,6 +1303,7 @@ async function handlePasteImage(e) {
 
 /* ------------------------------------------------------------- boot */
 async function boot() {
+  window.MHIntel?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go });
   state.settings = await api.getSettings();
   document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion);
   loadSessions();
@@ -1385,5 +1394,6 @@ async function boot() {
   refreshSystemHud();
   setInterval(() => { const c=$('#pulseClock'); if(c) c.textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}); }, 10000);
   setInterval(refreshSystemHud, 5000);
+  setInterval(() => window.MHIntel?.refresh(), 1500);
 }
 boot();
