@@ -5,8 +5,9 @@ const os = require('os');
 const https = require('https');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { createIntelligence } = require('./modules/intelligence');
 
-const APP_VERSION = '6.3.0';
+const APP_VERSION = '7.0.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -14,6 +15,7 @@ let chatChild = null;
 let chatRunId = 0;
 let activeChatRunId = 0;
 let chatReq = null;
+let INTEL = null;
 
 const APP_LOG = [];
 function pushLog(level, msg, extra = '') {
@@ -64,6 +66,14 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
+  try {
+    INTEL = createIntelligence({
+      userDir, getSettings: () => readJson(settingsPath(), {}),
+      exe: opencodeExe, configDir: opencodeConfigDir,
+      getWindow: () => win, logger: (msg, extra) => pushLog('info', msg, extra)
+    });
+    pushLog('info', 'intelligence-core-ready');
+  } catch (e) { pushLog('error', 'intelligence-core-fail', e.message); }
   tgStartPolling().catch(e => pushLog('warn', 'telegram-bot-start-fail', e.message));
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
