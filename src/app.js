@@ -313,8 +313,10 @@ const ROUTES = {
   graphics: 'project / Улучшение графики', projects: 'project / Проекты', profile: 'project / Профиль',
   settings: 'project / Настройки'
 };
+const ADVANCED_ROUTES = new Set(['optstudio', 'modstudio', 'reverselab', 'porting', 'migration', 'apkbuild']);
 function go(route) {
   state.route = route;
+  if (ADVANCED_ROUTES.has(route)) $('#advancedNav')?.classList.remove('collapsed');
   $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.route === route));
   $('#breadcrumb').textContent = ROUTES[route] || 'project / MatirqGPT Chat';
   $('#shell').classList.toggle('no-right', route !== 'dashboard');
@@ -603,7 +605,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v8.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v9.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -831,6 +833,7 @@ function renderChatPage(c) {
       ${state.streaming ? `<div id="activityCard">${activityPanelHtml(state.agentEvents, { live: true })}</div>
       <div class="msg" id="streamBubble"><div class="who">MatirqGPT · ${nowTime()}</div><div class="md" id="streamText">${markdown(state.streamText || '')}</div></div>` : ''}
     </div>
+    ${window.MHWorkstation?.panelHtml() || ''}
     <div class="chat-composer-wrap">
       ${state.attachedImage ? `<div class="attach-chip" id="chatAttachChip">${icon('image','icon sm')} ${escapeHtml(state.attachedImage.split(/[\\/]/).pop())} <span title="Прибрати">✕</span></div>` : ''}
       <div class="chat-composer-bar">${modelPickerHtml('chat')}<span class="composer-hint">OpenCode модель · можна змінити під час діалогу</span><button class="tpl-btn" id="tplBtnChat" title="Шаблони промптів">${icon('sparkles','icon sm')} Шаблони</button></div>
@@ -886,6 +889,7 @@ function renderChatPage(c) {
   const sc = $('#chatScroll', c); if (sc) sc.scrollTop = sc.scrollHeight;
   bindActivityInteractions(c);
   bindModelPicker(c, 'chat');
+  window.MHWorkstation?.bindPanel(c);
 }
 function regenerate(index) {
   const s = activeSession(); if (!s) return;
@@ -932,6 +936,11 @@ async function sendMessage(text) {
   }
   s.messages.push({ role: 'user', text: text.trim(), time: nowTime() });
   s.updated = Date.now(); persistSessions();
+  if (state.settings.wsMode !== false && window.MHWorkstation) {
+    if (state.route === 'chats') render(); else renderSidebarSessions();
+    window.MHWorkstation.handleSend(text.trim());
+    return;
+  }
   state.streaming = true; state.streamText = ''; state.chatStatus = 'Думаю...';
   state.activityLog = []; state.agentEvents = []; state.toolCounts = {}; state.totalTools = 0; state.expandedDiffs = {}; state.statusDone = false;
   if (state.route === 'chats') render(); else renderSidebarSessions();
@@ -1319,6 +1328,7 @@ async function handlePasteImage(e) {
 async function boot() {
   window.MHIntel?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go });
   window.MHStudio?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go });
+  window.MHWorkstation?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go, saveSettings });
   state.settings = await api.getSettings();
   document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion);
   loadSessions();
@@ -1337,6 +1347,11 @@ async function boot() {
   const tgBtn = $('#topTelegram');
   if (tgBtn) tgBtn.onclick = () => tgSend('screen');
   $('#newChatBtn').onclick = createChat;
+  const advToggle = $('#advancedToggle');
+  if (advToggle) advToggle.onclick = () => {
+    const box = $('#advancedNav'); const collapsed = box.classList.toggle('collapsed');
+    const arrow = $('#advArrow'); if (arrow) arrow.textContent = collapsed ? '▸' : '▾';
+  };
   $('#winMin').onclick = () => api.minimize();
   $('#winMax').onclick = () => api.maximize();
   $('#winClose').onclick = () => api.close();
@@ -1410,5 +1425,6 @@ async function boot() {
   setInterval(() => { const c=$('#pulseClock'); if(c) c.textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}); }, 10000);
   setInterval(refreshSystemHud, 5000);
   setInterval(() => window.MHIntel?.refresh(), 1500);
+  setInterval(() => window.MHWorkstation?.refresh(), 1200);
 }
 boot();
