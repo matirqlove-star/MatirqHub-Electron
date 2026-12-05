@@ -72,5 +72,10 @@ ROLES.push(
   { id: 'compat_tester', name: 'Compatibility Tester', icon: 'check', purpose: 'Тестування сумісності портованого результату', modelKey: 'compatTesterModel', defaultModel: '', system: 'Ти Compatibility Tester. Перевіряй сумісність порту на цільовій платформі. Повертай PASS/FAIL із доказами, не вигадуй тестів.', taskPrompt: (t, c) => `ТЕСТ ПОРТУ: ${t.title}\n${t.description}\n\n${c}\n\nПовертай PASS/FAIL із доказами.` }
 );
 
+ROLES.push(
+  { id: 'security_agent', name: 'Security Agent', icon: 'warn', purpose: 'Перевірка безпеки коду та конфігурацій', modelKey: 'securityModel', defaultModel: '', system: 'Ти Security Agent. Перевіряй код і конфігурації на витоки секретів, небезпечні API, права доступу та залежності. Не обходь захист і не пояснюй, як його обійти.', taskPrompt: (t, c) => `ПЕРЕВІРКА БЕЗПЕКИ: ${t.title}\n${t.description}\n\n${c}\n\nПовертай список проблем із серйозністю та рекомендаціями.` },
+  { id: 'qa_agent', name: 'QA Agent', icon: 'check', purpose: 'Загальне забезпечення якості', modelKey: 'qaModel', defaultModel: '', system: 'Ти QA Agent. Оцінюй готовність результату за тестами, збіркою, сумісністю та продуктивністю. Не вигадуй пройдені тести.', taskPrompt: (t, c) => `QA: ${t.title}\n${t.description}\n\n${c}\n\nДай статус PASS/WARN/FAIL із доказами.` }
+);
+
 const byId = () => Object.fromEntries(ROLES.map(r => [r.id, r]));
 module.exports = { ROLES, byId };
