@@ -13,7 +13,13 @@ const SEQUENCES = [
   { test: /(текстур|асет|ассет|asset|дублікат|duplicate|-model|модел|аудіо)/i, tools: ['project.scan', 'assets.process'] },
   { test: /(встанов|install|adb)/i, tools: ['build.apk'] },
   { test: /(інсталятор|инсталлятор|installer|установщик|setup|встановлювач)/i, tools: ['project.scan', 'build.installer'] },
-  { test: /(адапт|adapt|керува|управлен|графік|graph)/i, tools: ['project.scan', 'port.analyze', 'port.adapt'] }
+  { test: /(адапт|adapt|керува|управлен|графік|graph)/i, tools: ['project.scan', 'port.analyze', 'port.adapt'] },
+  { test: /(верни|поверни|відкат|rollback|restore|до стану)/i, tools: ['time.restore'] },
+  { test: /(якіст|quality|qa|перевір.*якіст|unit test)/i, tools: ['project.scan', 'qa.run'] },
+  { test: /(збери|собери|build|сборк|deploy|артефакт)/i, tools: ['project.scan', 'build.project'] },
+  { test: /(ресурс|asset|шрифт|font|анімац|video|відео)/i, tools: ['project.scan', 'assets.intelligence'] },
+  { test: /(безпек|security|ураз|секрет)/i, tools: ['project.scan', 'security.audit'] },
+  { test: /(метрик|perf|productivity|продуктивн|fps)/i, tools: ['perf.record'] }
 ];
 
 function cleanJson(text) {
