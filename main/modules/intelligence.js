@@ -87,6 +87,11 @@ function createIntelligence({ userDir, getSettings, exe, configDir, getWindow, l
   H('brain:search', (p) => brain.search(p.root || getSettings()?.workDir, p.query, p.limit || 12));
   H('brain:impact', (p) => brain.impact(p.root || getSettings()?.workDir, p.rel));
   H('brain:context', (p) => ({ ok: true, context: brain.context(p.root || getSettings()?.workDir, p.files || [], p.query || '') }));
+  H('brain:fresh', (p) => ({ ok: true, fresh: brain.isFresh(p.root || getSettings()?.workDir) }));
+  H('brain:changes', (p) => brain.changes(p.root || getSettings()?.workDir));
+  H('brain:decisions', (p) => ({ ok: true, items: brain.decisions(p.root || getSettings()?.workDir).items }));
+  H('brain:decision-add', (p) => brain.addDecision(p.root || getSettings()?.workDir, p.item || {}));
+  H('brain:analysis-cache', (p) => p.save ? brain.cacheAnalysis(p.root || getSettings()?.workDir, p.key, p.data) : brain.getAnalysis(p.root || getSettings()?.workDir, p.key, p.maxAgeMs));
 
   // ---------------- Agents
   H('agents:list', () => ({ ok: true, agents: agents.list() }));
