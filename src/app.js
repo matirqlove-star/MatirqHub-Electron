@@ -9,7 +9,8 @@ const state = {
     provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
     key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
     playerName: 'slava_gg', updateRepo: 'matirqlove-star/MatirqHub-Electron', reduceMotion: false, workDir: '',
-    diagWebhook: '', diagAutoSend: false, telegramToken: '', telegramChatId: ''
+    diagWebhook: '', diagAutoSend: false, telegramToken: '', telegramChatId: '',
+    autoModel: true, preferredModel: '', allowExternalPrivate: false
   },
   sessions: [],
   activeSessionId: null,
@@ -605,7 +606,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v9.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v10.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -1093,6 +1094,9 @@ function viewSettings() {
       <div class="field"><label>Endpoint (OpenAI-compatible)</label><input id="setEndpoint" value="${escapeHtml(st.endpoint)}"></div>
       <div class="field"><label>Модель</label><input id="setModel" value="${escapeHtml(st.model)}"></div>
       <div class="field"><label>API ключ</label><input id="setKey" type="password" value="${escapeHtml(st.key)}"></div>
+      <div class="toggle-row"><span>Автоматичний вибір моделі (Smart Model Router)</span><div class="switch ${st.autoModel !== false ? 'on' : ''}" id="swAutoModel"></div></div>
+      <div class="field"><label>Бажана модель (якщо авто вимкнено)</label><input id="setPreferredModel" value="${escapeHtml(st.preferredModel || '')}" placeholder="provider/model"></div>
+      <div class="toggle-row"><span>Дозволити надсилати приватні файли зовнішньому провайдеру</span><div class="switch ${st.allowExternalPrivate ? 'on' : ''}" id="swExternal"></div></div>
       <div class="field"><label>Робоча папка</label><div style="display:flex;gap:8px"><input id="setWorkDir" value="${escapeHtml(st.workDir || '')}" placeholder="Обери папку для проєктів/контексту" style="flex:1"><button class="btn ghost" id="pickWorkDir">Обрати</button></div></div>
       <div style="display:flex;gap:8px"><button class="btn" id="saveSettings">Зберегти</button><button class="btn ghost" id="testConn">Порада</button></div></div>
     <div class="panel"><h3>Оновлення та інтерфейс</h3>
@@ -1131,7 +1135,8 @@ function bindSettings() {
       workDir: $('#setWorkDir').value.trim(),
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
       model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim(),
-      diagWebhook: $('#setDiagWebhook').value.trim()
+      diagWebhook: $('#setDiagWebhook').value.trim(),
+      preferredModel: $('#setPreferredModel').value.trim()
     });
     saveSettings(); toast('Налаштування збережено');
   };
@@ -1156,6 +1161,8 @@ function bindSettings() {
     $('#setLog').textContent = r.ok ? `Встановлено: ${r.path}` : r.error;
   };
   $('#swDiagAuto').onclick = e => { state.settings.diagAutoSend = !state.settings.diagAutoSend; e.currentTarget.classList.toggle('on', state.settings.diagAutoSend); saveSettings(); };
+  $('#swAutoModel').onclick = e => { state.settings.autoModel = state.settings.autoModel === false; e.currentTarget.classList.toggle('on', state.settings.autoModel !== false); saveSettings(); };
+  $('#swExternal').onclick = e => { state.settings.allowExternalPrivate = !state.settings.allowExternalPrivate; e.currentTarget.classList.toggle('on', state.settings.allowExternalPrivate); saveSettings(); };
   $('#viewDiag').onclick = async () => {
     const r = await api.diagGetLogs();
     $('#diagLog').textContent = r.ok ? r.logs.map(l => `[${l.t}] ${l.level} ${l.msg}${l.extra?' | '+l.extra:''}`).join('\n') : r.error;
