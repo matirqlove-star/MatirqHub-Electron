@@ -133,5 +133,11 @@ contextBridge.exposeInMainWorld('matirq', {
   wsResume: inv('ws:resume'), wsStop: inv('ws:stop'), wsCancel: inv('ws:cancel'),
   wsApprove: inv('ws:approve'), wsRetry: inv('ws:retry'), wsSkip: inv('ws:skip'),
   wsFollowup: inv('ws:followup'), wsAttachRead: inv('ws:attach-read'),
-  wsSaveResult: inv('ws:save-result'), wsExportReport: inv('ws:export-report')
+  wsSaveResult: inv('ws:save-result'), wsExportReport: inv('ws:export-report'),
+  wsPerfReport: inv('ws:perf-report'), wsPerfRecord: inv('ws:perf-record'),
+  wsTimeList: inv('ws:time-list'), wsTimeCompare: inv('ws:time-compare'),
+  wsTimeCheckpoint: inv('ws:time-checkpoint'), wsTimeRestore: inv('ws:time-restore'),
+  wsModelPlan: inv('ws:model-plan'), wsQa: inv('ws:qa'), wsBuildProject: inv('ws:build-project'),
+  brainDecisions: inv('brain:decisions'), brainDecisionAdd: inv('brain:decision-add'),
+  brainAnalysisCache: inv('brain:analysis-cache'), brainFresh: inv('brain:fresh'), brainChanges: inv('brain:changes')
 });
