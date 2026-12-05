@@ -15,13 +15,13 @@ class AgentRuntime {
     const s = this.deps.settings() || {};
     return this.deps.modelFor ? this.deps.modelFor(role, s) : (s.opencodeModel || 'opencode/hy4-flash-free');
   }
-  run({ role, task, workDir = '', context = '', timeoutMs = 180000, runId = null }) {
+  run({ role, task, workDir = '', context = '', timeoutMs = 180000, runId = null, model = null }) {
     const exe = this.deps.exe();
     if (!exe) return Promise.resolve({ ok: false, error: 'OpenCode CLI не знайдено', output: '' });
-    const model = this.modelFor(role);
+    const chosenModel = model || this.modelFor(role);
     const prompt = `${role.system}\n\n${role.taskPrompt(task, context || '')}\n\nВідповідай українською. Будь стислим і конкретним.`;
     const target = workDir && require('fs').existsSync(workDir) ? workDir : null;
-    const args = ['run', '--model', model];
+    const args = ['run', '--model', chosenModel];
     if (target) args.push(target);
     args.push(prompt);
     this.deps.onEvent?.({ type: 'agent', level: 'info', role: role.id, taskId: task.id, msg: `▶ ${role.name} · ${task.title}` });
