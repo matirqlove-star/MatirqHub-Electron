@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const inv = (channel) => (payload) => ipcRenderer.invoke(channel, payload);
 
 contextBridge.exposeInMainWorld('matirq', {
@@ -124,5 +124,14 @@ contextBridge.exposeInMainWorld('matirq', {
   portAnalyze: inv('port:analyze'), portTools: inv('port:tools'),
   portAndroidProfile: inv('port:android-profile'), portBuild: inv('port:build'),
   portApkInfo: inv('port:apk-info'), portInstall: inv('port:install'),
-  migrateAnalyze: inv('migrate:analyze'), migratePlan: inv('migrate:plan'), migrateAssets: inv('migrate:assets')
+  migrateAnalyze: inv('migrate:analyze'), migratePlan: inv('migrate:plan'), migrateAssets: inv('migrate:assets'),
+
+  // unified AI workstation
+  getFilePath: (file) => webUtils.getPathForFile(file),
+  wsTools: inv('ws:tools'), wsAsk: inv('ws:ask'), wsStatus: inv('ws:status'),
+  wsTask: inv('ws:task'), wsHistory: inv('ws:history'), wsPause: inv('ws:pause'),
+  wsResume: inv('ws:resume'), wsStop: inv('ws:stop'), wsCancel: inv('ws:cancel'),
+  wsApprove: inv('ws:approve'), wsRetry: inv('ws:retry'), wsSkip: inv('ws:skip'),
+  wsFollowup: inv('ws:followup'), wsAttachRead: inv('ws:attach-read'),
+  wsSaveResult: inv('ws:save-result'), wsExportReport: inv('ws:export-report')
 });
