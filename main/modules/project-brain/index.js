@@ -15,6 +15,60 @@ class ProjectBrain {
   key(root) { return U.sha256(path.resolve(String(root || ''))).slice(0, 16); }
   indexFile(root) { return path.join(this.storeDir, `index-${this.key(root)}.json`); }
   memoryFile(root) { return path.join(this.storeDir, `memory-${this.key(root)}.json`); }
+  decisionsFile(root) { return path.join(this.storeDir, `decisions-${this.key(root)}.json`); }
+  analysisFile(root) { return path.join(this.storeDir, `analysis-${this.key(root)}.json`); }
+  decisions(root) { try { return JSON.parse(fs.readFileSync(this.decisionsFile(root), 'utf8')); } catch { return { items: [] }; } }
+  addDecision(root, item) {
+    const d = this.decisions(root);
+    const rec = { id: U.uid('dec'), type: String(item.type || 'decision'), title: String(item.title || '').slice(0, 160), content: String(item.content || '').slice(0, 4000), files: (item.files || []).slice(0, 40), source: item.source || 'MatirqGPT', createdAt: U.now() };
+    d.items.unshift(rec);
+    if (d.items.length > 300) d.items.length = 300;
+    this._write(this.decisionsFile(root), d);
+    return { ok: true, item: rec };
+  }
+  cacheAnalysis(root, key, data) {
+    const all = this._read(this.analysisFile(root)) || {};
+    all[String(key).slice(0, 200)] = { at: U.now(), data };
+    const keys = Object.keys(all); if (keys.length > 80) delete all[keys[0]];
+    this._write(this.analysisFile(root), all);
+    return { ok: true };
+  }
+  getAnalysis(root, key, maxAgeMs = 3600000) {
+    const all = this._read(this.analysisFile(root)) || {};
+    const hit = all[String(key).slice(0, 200)];
+    if (!hit || Date.now() - new Date(hit.at).getTime() > maxAgeMs) return { ok: false, error: 'Немає свіжого кешу' };
+    return { ok: true, at: hit.at, data: hit.data };
+  }
+  isFresh(root) {
+    const idx = this.load(root);
+    if (!idx?.files?.length) return false;
+    let changed = 0;
+    for (const f of idx.files.slice(0, 1500)) {
+      try { const st = fs.statSync(path.join(idx.root, f.rel)); if (st.size !== f.size || Math.abs(st.mtimeMs - (f.mtime || 0)) > 2) changed++; } catch { changed++; }
+    }
+    return changed === 0;
+  }
+  changes(root) {
+    const idx = this.load(root);
+    if (!idx) return { ok: false, error: 'Проєкт не проіндексовано' };
+    const added = [], modified = [], removed = [];
+    const seen = new Set();
+    for (const f of idx.files) {
+      const p = path.join(idx.root, f.rel); seen.add(f.rel);
+      try { const st = fs.statSync(p); if (st.size !== f.size || Math.abs(st.mtimeMs - (f.mtime || 0)) > 2) modified.push(f.rel); }
+      catch { removed.push(f.rel); }
+    }
+    const walk = (d, depth = 0) => {
+      if (depth > 8) return;
+      let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      for (const e of es) {
+        if (e.isDirectory()) { if (!U.IGNORE_DIRS.has(e.name) && !e.name.startsWith('.')) walk(path.join(d, e.name), depth + 1); }
+        else if (e.isFile()) { const rel = path.relative(idx.root, path.join(d, e.name)).replace(/\\/g, '/'); if (!seen.has(rel)) added.push(rel); }
+      }
+    };
+    walk(idx.root);
+    return { ok: true, added: added.slice(0, 200), modified: modified.slice(0, 200), removed: removed.slice(0, 200), counts: { added: added.length, modified: modified.length, removed: removed.length } };
+  }
   load(root) {
     const k = this.key(root);
     if (!this.cache.has(k)) this.cache.set(k, U.safeJson ? U.safeJson(this.indexFile(root), null) : this._read(this.indexFile(root)));
