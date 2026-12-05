@@ -7,8 +7,9 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { createIntelligence } = require('./modules/intelligence');
 const { createGameStudio } = require('./modules/game-studio');
+const { createWorkstation } = require('./modules/workstation');
 
-const APP_VERSION = '8.0.0';
+const APP_VERSION = '9.1.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -18,6 +19,7 @@ let activeChatRunId = 0;
 let chatReq = null;
 let INTEL = null;
 let STUDIO = null;
+let WS = null;
 
 const APP_LOG = [];
 function pushLog(level, msg, extra = '') {
@@ -82,6 +84,13 @@ app.whenReady().then(() => {
       emit: (e) => { try { win?.webContents.send('intel:event', e); } catch {} }
     });
     pushLog('info', 'game-studio-ready');
+    WS = createWorkstation({
+      userDir, getSettings: () => readJson(settingsPath(), {}),
+      getWindow: () => win, logger: (msg, extra) => pushLog('info', msg, extra),
+      getLogs: () => ({ ok: true, logs: APP_LOG.slice(-200) }),
+      intel: INTEL, studio: STUDIO
+    });
+    pushLog('info', 'unified-workstation-ready');
   } catch (e) { pushLog('error', 'intelligence-core-fail', e.message); }
   tgStartPolling().catch(e => pushLog('warn', 'telegram-bot-start-fail', e.message));
 });
