@@ -105,6 +105,9 @@
     return `<div class="ws-goal">${esc(st.goal)}</div>
       <div class="ws-progress"><div class="ws-bar"><i style="width:${st.progress || 0}%"></i></div><span>${st.progress || 0}%</span></div>
       <div class="ws-controls"><button class="ws-mini" id="wsPauseBtn">⏸ Пауза</button><button class="ws-mini" id="wsResumeBtn">▶ Продовжити</button><button class="ws-mini" id="wsStopBtn">⏹ Стоп</button><span class="ws-dim">Активний інструмент: ${esc(st.activeTool || '—')}</span></div>
+      ${st.modelPlan ? `<div class="ws-dim">🧠 Модель: ${esc(st.modelPlan.model || '—')} · ${esc(st.modelPlan.reason || '')}</div>` : ''}
+      ${st.checkpoint ? `<div class="ws-dim">🛡 Checkpoint: ${esc(st.checkpoint.id || '')} (${st.checkpoint.files || 0} файлів)</div>` : ''}
+      ${(st.unresolved || []).length ? `<div class="ws-err">Невирішено: ${st.unresolved.map(u => esc(u.title)).join(', ')}</div>` : ''}
       <h4>План і виконання</h4><div class="ws-steps">${steps}</div>
       <h4>Результати</h4>${results}${rep}`;
   }
