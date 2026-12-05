@@ -9,7 +9,7 @@ const { createIntelligence } = require('./modules/intelligence');
 const { createGameStudio } = require('./modules/game-studio');
 const { createWorkstation } = require('./modules/workstation');
 
-const APP_VERSION = '9.1.0';
+const APP_VERSION = '10.0.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -168,7 +168,7 @@ ipcMain.handle('settings:get', () => readJson(settingsPath(), {
   provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
   key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
   playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: '', diagWebhook: '', diagAutoSend: false,
-  telegramToken: '', telegramChatId: ''
+  telegramToken: '', telegramChatId: '', autoModel: true, preferredModel: '', allowExternalPrivate: false
 }));
 ipcMain.handle('settings:set', (_e, s) => writeJson(settingsPath(), s));
 
