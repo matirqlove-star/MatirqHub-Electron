@@ -94,7 +94,7 @@ function createToolRegistry(B) {
         const role = roleById()['mod_developer'];
         const task = { id: created.mod.id, title: ctx.task.slice(0, 160), description: ctx.task, criteria: [] };
         const context = `${ctx.brainContext || ''}\nМод: ${name}\nПроєкт: ${p.workDir || B.settings()?.workDir}`;
-        ai = await B.runtime.run({ role, task, workDir: p.workDir || B.settings()?.workDir, context, timeoutMs: 180000 });
+        ai = await B.runtime.run({ role, task, workDir: p.workDir || B.settings()?.workDir, context, timeoutMs: 180000, model: p.model || ctx.model || '' });
       }
       return { ok: true, summary: `Мод «${name}» створено${ai ? (ai.ok ? ', AI виконав генерацію' : ', AI-генерація не вдалася') : ''}`, data: { mod: created.mod.id, ai: ai ? String(ai.output || ai.error).slice(0, 3000) : null } };
     }
@@ -218,7 +218,7 @@ function createToolRegistry(B) {
     keywords: ['поясни', 'expl', 'що', 'why', 'чому', 'як'],
     run: async (ctx, p) => {
       if (!B.runtime?.isAvailable?.()) return { ok: false, summary: 'OpenCode недоступний' };
-      const r = await B.runtime.run({ role: roleById()['architect'], task: { id: 'ws-chat', title: ctx.task.slice(0, 120), description: ctx.task, criteria: [] }, workDir: p.workDir || B.settings()?.workDir || '', context: ctx.brainContext || '', timeoutMs: 180000 });
+      const r = await B.runtime.run({ role: roleById()['architect'], task: { id: 'ws-chat', title: ctx.task.slice(0, 120), description: ctx.task, criteria: [] }, workDir: p.workDir || B.settings()?.workDir || '', context: ctx.brainContext || '', timeoutMs: 180000, model: p.model || ctx.model || '' });
       ctx.answer = String(r.output || r.error || '').slice(0, 6000);
       return { ok: r.ok, summary: r.ok ? 'Відповідь отримано' : 'Помилка OpenCode', data: { answer: ctx.answer } };
     }
@@ -258,7 +258,7 @@ function createToolRegistry(B) {
       for (const role of roles) {
         const task = { id: U.uid('pa'), title: `${role.name}: ${ctx.task || 'порт'}`, description: ctx.task || '', criteria: [] };
         const context = `${ctx.brainContext || ''}\n${JSON.stringify(ctx.port || {}).slice(0, 4000)}`;
-        const r = await B.runtime.run({ role, task, workDir, context, timeoutMs: 180000 });
+        const r = await B.runtime.run({ role, task, workDir, context, timeoutMs: 180000, model: p.model || ctx.model || '' });
         out.push({ role: role.id, ok: r.ok, output: String(r.output || r.error || '').slice(0, 3000) });
         B.emit?.({ type: 'tool', level: r.ok ? 'info' : 'warn', msg: `${role.name}: ${r.ok ? 'готово' : 'помилка'}` });
       }
@@ -295,12 +295,127 @@ function createToolRegistry(B) {
     }
   });
 
+  add({
+    id: 'brain.decisions', name: 'AI decisions & error memory', category: 'analysis',
+    description: 'Історія рішень, знайдених помилок і способів їх виправлення',
+    keywords: ['рішенн', 'решен', 'пам’ят', 'память', 'помилк', 'історі', 'history', 'decision'],
+    run: async (ctx, p) => {
+      if (p.decision && B.brain?.addDecision) {
+        const r = B.brain.addDecision(p.workDir || B.settings()?.workDir || '', p.decision);
+        return { ok: r.ok, summary: 'Рішення збережено в Project Brain', data: { item: r.item } };
+      }
+      const c = B.brain?.getAnalysis?.(p.workDir || B.settings()?.workDir || '', String(p.key || ctx.task || ''));
+      const items = B.brain?.decisions?.(p.workDir || B.settings()?.workDir || '')?.items || [];
+      return { ok: true, summary: `Записів у пам’яті: ${items.length}${c?.ok ? ' · кеш знайдено' : ''}`, data: { decisions: items.slice(0, 30), cached: c?.ok ? c.data : null } };
+    }
+  });
+  add({
+    id: 'perf.record', name: 'Performance Intelligence', category: 'testing',
+    description: 'Запис реальних метрик і порівняння Before/After',
+    keywords: ['perf', 'продуктивн', 'metric', 'fps', 'вимір'],
+    run: async (ctx, p) => {
+      const r = B.cognitive.perfRecord({ label: p.label, metrics: p.metrics || ctx.benchmark?.metrics || {}, root: p.workDir || ctx.workDir, buildFile: p.buildFile, errors: p.errors });
+      return { ok: r.ok, summary: `Метрику збережено: ${r.record.label}`, data: { record: r.record, report: B.cognitive.perfReport() } };
+    }
+  });
+  add({
+    id: 'time.checkpoint', name: 'Time Machine', category: 'safety',
+    description: 'Контрольна точка перед змінами',
+    keywords: ['контрольн', 'checkpoint', 'точк', 'зберегти стан'],
+    run: async (ctx, p) => {
+      const r = B.cognitive.checkpoint(p.workDir || ctx.workDir || B.settings()?.workDir, p.label || ctx.task || 'manual');
+      return { ok: r.ok, summary: r.ok ? `Точка створена: ${r.id} (${r.files} файлів)` : r.error, data: r };
+    }
+  });
+  add({
+    id: 'time.restore', name: 'Rollback', category: 'safety', risk: 'write',
+    description: 'Відновлення файлів із контрольної точки',
+    keywords: ['верни', 'поверни', 'відкат', 'rollback', 'restore', 'віднов'],
+    run: async (ctx, p) => {
+      const cp = B.cognitive.timeList()[0];
+      const r = B.cognitive.restore(p.id || cp?.id, p.files || [], true);
+      return { ok: r.ok, summary: r.ok ? `Відновлено файлів: ${r.restored}` : r.error, data: r };
+    }
+  });
+  add({
+    id: 'qa.run', name: 'AI Quality Assurance', category: 'testing',
+    description: 'Unit / build / compatibility / crash / performance перевірки',
+    keywords: ['якіст', 'quality', 'qa', 'перевір', 'тест'],
+    run: async (ctx, p) => {
+      const r = await B.cognitive.qa({ root: p.workDir || ctx.workDir, scan: ctx.scan, types: p.types || [] });
+      ctx.qa = r;
+      return { ok: r.ok, summary: `QA: ${r.verdict}; проблем ${r.issues.length}`, data: r };
+    }
+  });
+  add({
+    id: 'build.project', name: 'One-click Build', category: 'build', risk: 'write',
+    description: 'Визначення системи збірки, запуск і перевірка артефакту',
+    keywords: ['збери', 'собери', 'build', 'сборк', 'артефакт', 'deploy'],
+    run: async (ctx, p) => {
+      const r = await B.cognitive.buildProject({ root: p.workDir || ctx.workDir || B.settings()?.workDir, mode: p.mode || 'Debug' });
+      if (r.ok && r.artifacts?.length) ctx.build = r;
+      return { ok: r.ok, summary: r.ok ? `Артефактів: ${r.artifacts.length}` : (r.error || 'Помилка збірки'), data: r, artifact: r.artifacts?.[0]?.path || null };
+    }
+  });
+  add({
+    id: 'assets.intelligence', name: 'Asset Intelligence', category: 'assets',
+    description: 'Текстури, моделі, анімації, звук, відео, шрифти:',
+    keywords: ['ресурс', 'resource', 'шрифт', 'font', 'анімац', 'anim', 'відео', 'video'],
+    run: async (ctx, p) => {
+      const scan = ctx.scan || await Scanner.deepScan(p.workDir || B.settings()?.workDir, {});
+      if (!scan.ok) return { ok: false, summary: scan.error };
+      ctx.scan = scan;
+      const r = B.cognitive.assetIntelligence(scan);
+      return { ok: r.ok, summary: `Груп ресурсів: ${Object.keys(r.groups || {}).length}; дублікатів ${r.duplicates?.length || 0}`, data: r };
+    }
+  });
+  add({
+    id: 'assets.generate', name: 'Asset Creator', category: 'assets', risk: 'write',
+    description: 'Створення ресурсів агентом Asset Creator в ізольованій копії',
+    keywords: ['створи текстур', 'create asset', 'новий ресурс', 'згенер'],
+    run: async (ctx, p) => {
+      const r = await B.cognitive.assetGenerate({ goal: ctx.task || p.goal || '', workDir: p.workDir || B.settings()?.workDir, isolatedCopy: ctx.workDir, model: p.model || ctx.model });
+      return { ok: r.ok, summary: r.ok ? 'Агент створив/описав ресурси' : (r.error || 'Помилка'), data: { output: r.output } };
+    }
+  });
+  add({
+    id: 'security.audit', name: 'Security Agent', category: 'security',
+    description: 'Перевірка секретів, небезпечних API та конфігурацій',
+    keywords: ['безпек', 'security', 'secret', 'ключ', 'ураз'],
+    run: async (ctx, p) => {
+      if (!B.runtime?.isAvailable?.()) return { ok: false, summary: 'OpenCode недоступний' };
+      const role = roleById()['security_agent'];
+      const task = { id: U.uid('sec'), title: ctx.task.slice(0, 160), description: ctx.task, criteria: [] };
+      const r = await B.runtime.run({ role, task, workDir: p.workDir || ctx.workDir || B.settings()?.workDir || '', context: ctx.brainContext || '', timeoutMs: 180000, model: p.model || ctx.model || '' });
+      return { ok: r.ok, summary: r.ok ? 'Аудит безпеки виконано' : (r.error || 'Помилка'), data: { output: String(r.output || '').slice(0, 5000) } };
+    }
+  });
+
+  add({
+    id: 'agent.debug', name: 'Debugger Agent', category: 'debugging',
+    description: 'Аналіз помилки та підготовка виправлення',
+    keywords: ['виправ', 'fix', 'debug', 'помилк', 'причин'],
+    run: async (ctx, p) => {
+      if (!B.runtime?.isAvailable?.()) return { ok: false, summary: 'OpenCode недоступний' };
+      const role = roleById()['debugger'];
+      const goal = String(p.goal || ctx.task || '').slice(0, 4000);
+      const task = { id: U.uid('dbg'), title: goal.slice(0, 160), description: goal, criteria: [] };
+      const context = `${ctx.brainContext || ''}\n${JSON.stringify(ctx.qa || {}).slice(0, 3000)}`;
+      const r = await B.runtime.run({ role, task, workDir: p.workDir || ctx.workDir || B.settings()?.workDir || '', context, timeoutMs: 180000, model: p.model || ctx.model || '' });
+      ctx.debug = String(r.output || r.error || '').slice(0, 6000);
+      return { ok: r.ok, summary: r.ok ? 'Причину проаналізовано, виправлення запропоновано' : (r.error || 'Помилка'), data: { output: ctx.debug } };
+    }
+  });
+
   const PREVIEWS = {
     'storage.compress': (ctx, p) => ({ title: 'Створення архіву', lines: [`Джерело: ${p.workDir || B.settings()?.workDir || '—'}`, 'Оригінальні файли не змінюються', 'Буде створено новий ZIP-файл'] }),
     'mod.create': (ctx, p) => ({ title: 'Створення моду', lines: ['Буде створено окрему папку моду в userData', `Назва: ${p.name || 'AI Mod'}`, 'Оригінали проєкту не перезаписуються'] }),
     'build.apk': (ctx, p) => ({ title: 'Збірка APK', lines: ['Буде запущено gradlew/gradle', `Режим: ${p.mode || 'Debug'}`, 'Можуть бути створені файли в build/'] }),
     'binary.ghidra': (ctx, p) => ({ title: 'Ghidra headless', lines: [`Файл: ${p.file || ctx.attached?.[0] || '—'}`, 'Буде створено окремий Ghidra-проєкт', 'Вихідні бінарні файли не змінюються'] }),
-    'build.installer': (ctx, p) => ({ title: 'Збірка інсталятора', lines: ['Буде створено інсталятор/portable bundle', 'Оригінали не змінюються', 'Для повного installer потрібен Inno Setup/NSIS'] })
+    'build.installer': (ctx, p) => ({ title: 'Збірка інсталятора', lines: ['Буде створено інсталятор/portable bundle', 'Оригінали не змінюються', 'Для повного installer потрібен Inno Setup/NSIS'] }),
+    'time.restore': (ctx, p) => ({ title: 'Відновлення з контрольної точки', lines: ['Буде перезаписано вибрані файли', 'Попередній стан можна зберегти новою точкою', 'Потрібен явний дозвіл'] }),
+    'build.project': (ctx, p) => ({ title: 'Збірка проєкту', lines: ['Буде запущено систему збірки проєкту', 'Артефакт перевіряється перед повідомленням про успіх', 'Робота виконується в ізольованій копії'] }),
+    'assets.generate': (ctx, p) => ({ title: 'Створення ресурсів', lines: ['Агент Asset Creator працює в ізольованій копії', 'Оригінальні асети не перезаписуються'] })
   };
   return {
     list: () => tools.map(t => ({ id: t.id, name: t.name, description: t.description, category: t.category, risk: t.risk, keywords: t.keywords, hasPreview: !!PREVIEWS[t.id] })),
