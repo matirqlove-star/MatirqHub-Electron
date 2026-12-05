@@ -213,8 +213,12 @@
         ${dirs[d].map(f => `<details class="mh-file"><summary>${f.test ? '🧪' : '📄'} ${esc(f.rel.split('/').pop())} <span>${esc(f.lang)} · ${f.lines || 0}</span></summary>
           <div class="mh-file-body"><div>${(f.symbols || []).map(s => `<span class="mh-sym">${esc(s.name || s)}:${s.line || ''}</span>`).join('') || '<span class="mh-empty">символів не знайдено</span>'}</div>
           <div>${(f.imports || []).map(i => `<span class="mh-imp">${esc(i)}</span>`).join('')}</div>
-          <button class="mh-mini" data-open="${esc(f.rel)}">Відкрити файл</button></div></details>`).join('')}</details>`).join('') || '<div class="mh-empty">Спочатку проіндексуйте проєкт</div>'}`;
+          <button class="mh-mini" data-open="${esc(f.rel)}">Відкрити файл</button><button class="mh-mini" data-explain="${esc(f.rel)}">💬 Спитати MatirqGPT</button></div></details>`).join('')}</details>`).join('') || '<div class="mh-empty">Спочатку проіндексуйте проєкт</div>'}`;
       body.querySelectorAll('[data-open]').forEach(b => b.onclick = () => api.openPath(String(root).replace(/[\\/]+$/, '') + '\\' + b.dataset.open));
+      body.querySelectorAll('[data-explain]').forEach(b => b.onclick = () => {
+        H.go('chats');
+        setTimeout(() => window.MHWorkstation?.handleSend(`Поясни файл ${b.dataset.explain} у проєкті ${root}: що він робить, зв’язки, проблеми та що можна покращити.`), 350);
+      });
     } else if (S.brainTab === 'search') {
       body.innerHTML = `<h3>Інтелектуальний пошук</h3>
         <div class="mh-controls"><input id="mhQ" value="${esc(S.brainQuery)}" placeholder="Где реалізована система збереження?"><button class="btn" id="mhDoSearch">Шукати</button></div>
