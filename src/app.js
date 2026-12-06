@@ -307,6 +307,7 @@ function saveSettings() { api.setSettings(state.settings); }
 const ROUTES = {
   dashboard: 'project / MatirqGPT Chat', chats: 'project / Чаты', analytics: 'project / Аналітика',
   autonomous: 'project / Autonomous Mode', agents: 'project / Agent Manager', brain: 'project / Project Brain',
+  taskhistory: 'project / Історія задач',
   optstudio: 'project / Optimization Studio', modstudio: 'project / Modding Studio', reverselab: 'project / Reverse Engineering Lab',
   porting: 'project / Game Porting Studio', migration: 'project / Engine Migration', apkbuild: 'project / APK Build Center',
   fusion: 'project / Game Fusion',
@@ -333,6 +334,17 @@ function render() {
     case 'autonomous': window.MHIntel?.renderAutonomous(c); break;
     case 'agents': window.MHIntel?.renderAgents(c); break;
     case 'brain': window.MHIntel?.renderBrain(c); break;
+    case 'taskhistory': {
+      c.innerHTML = `<div class="page-head"><div><h1>Історія задач</h1><p>Реальні звіти MatirqGPT із збереженими результатами.</p></div></div>
+        <div class="panel" id="taskHistoryList"><div class="mh-skeleton" style="height:120px"></div></div>`;
+      api.wsHistory().then(r => {
+        const box = document.getElementById('taskHistoryList'); if (!box) return;
+        const items = r.history || [];
+        box.innerHTML = items.length ? items.map(h => `<details class="mh-task"><summary><b>${escapeHtml(String(h.goal || '').slice(0, 100))}</b> <span class="mh-badge ${h.report?.verdict === 'Виконано' ? 'ok' : ''}">${escapeHtml(h.report?.verdict || '—')}</span> <span class="mh-dim">${escapeHtml(new Date(h.startedAt).toLocaleString('uk-UA'))}</span></summary>
+          <div class="mh-task-body">${(h.report?.steps || []).map(s => `<div class="mh-ev">${escapeHtml(s.name)}: ${escapeHtml(String(s.summary || '').slice(0, 160))}</div>`).join('') || '<div class="mh-empty">Деталей немає</div>'}</div></details>`).join('') : '<div class="mh-empty">Історії поки немає. Запустіть задачу в чаті.</div>';
+      }).catch(() => { const b = document.getElementById('taskHistoryList'); if (b) b.innerHTML = '<div class="mh-empty">Не вдалося завантажити історію</div>'; });
+      break;
+    }
     case 'optstudio': window.MHStudio?.renderOptimization(c); break;
     case 'modstudio': window.MHStudio?.renderModding(c); break;
     case 'reverselab': window.MHStudio?.renderReverse(c); break;
@@ -611,7 +623,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hero-matirq.png" alt="MatirqGPT — AI асистент">
-    <div class="hero-content"><h1>MatirqHub <span>v11.0.3</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v12.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -842,7 +854,7 @@ function renderChatPage(c) {
     ${window.MHWorkstation?.panelHtml() || ''}
     <div class="chat-composer-wrap">
       ${state.attachedImage ? `<div class="attach-chip" id="chatAttachChip">${icon('image','icon sm')} ${escapeHtml(state.attachedImage.split(/[\\/]/).pop())} <span title="Прибрати">✕</span></div>` : ''}
-      <div class="chat-composer-bar">${modelPickerHtml('chat')}<span class="composer-hint">OpenCode модель · можна змінити під час діалогу</span><button class="tpl-btn" id="tplBtnChat" title="Шаблони промптів">${icon('sparkles','icon sm')} Шаблони</button></div>
+      <div class="chat-composer-bar">${modelPickerHtml('chat')}<button class="tpl-btn" id="chatAttachFile" title="Прикріпити файл до задачі">${icon('attach','icon sm')} Файл</button><button class="tpl-btn" id="chatAttachImage" title="Прикріпити зображення">${icon('image','icon sm')} Фото</button><span class="composer-hint">Модель можна змінити під час діалогу</span><button class="tpl-btn" id="tplBtnChat" title="Шаблони промптів">${icon('sparkles','icon sm')} Шаблони</button></div>
       <div class="chat-composer"><textarea id="chatInput" placeholder="Напишіть повідомлення... (Enter — надіслати, Ctrl+V — вставити зображення)"></textarea>
       <button class="btn" id="chatSend" ${state.streaming ? 'disabled' : ''}>${state.streaming ? 'Працюю...' : icon('send','icon sm') + ' Надіслати'}</button></div>
     </div></div>`;
@@ -876,6 +888,18 @@ function renderChatPage(c) {
     saveSettings();
     toast('Робочу папку обрано: ' + p.split(/[\\/]/).pop());
     if (state.route === 'chats') render();
+  };
+  const attachFile = $('#chatAttachFile', c);
+  if (attachFile) attachFile.onclick = async () => {
+    const file = await api.pickAnyFile(); if (!file) return;
+    const r = await api.wsAttachRead({ file });
+    if (!r.ok) return toast(r.error || 'Не вдалося прочитати файл');
+    toast(`Файл додано до контексту: ${r.name}`);
+  };
+  const attachImage = $('#chatAttachImage', c);
+  if (attachImage) attachImage.onclick = async () => {
+    const p = await api.pickFile(); if (!p) return;
+    state.attachedImage = p; toast('Зображення прикріплено'); render();
   };
   const tplBtnChat = $('#tplBtnChat', c);
   if (tplBtnChat) tplBtnChat.onclick = (e) => { e.stopPropagation(); toggleTplMenu('tplBtnChat', 'chatInput'); };
@@ -1386,20 +1410,39 @@ async function boot() {
   $('#tbUpdate').onclick = confirmUpdate;
   $('#premiumBtn').onclick = () => toast('Premium Access доступний у повній версії MatirqHub');
   $('#exitBtn').onclick = () => api.close();
-  $('#topPanelBtn').onclick = () => { const sh = $('#shell'); sh.classList.toggle('no-right'); };
-  $('#topMoreBtn').onclick = () => go('settings');
   const ss = $('#sessionSearch');
   if (ss) ss.oninput = () => { state.sessionFilter = ss.value; renderSidebarSessions(); };
-  const shBtn = $('#topShortcuts');
-  if (shBtn) shBtn.onclick = toggleShortcuts;
-  const tgBtn = $('#topTelegram');
-  if (tgBtn) tgBtn.onclick = () => tgSend('screen');
   $('#newChatBtn').onclick = createChat;
-  const advToggle = $('#advancedToggle');
-  if (advToggle) advToggle.onclick = () => {
-    const box = $('#advancedNav'); const collapsed = box.classList.toggle('collapsed');
-    const arrow = $('#advArrow'); if (arrow) arrow.textContent = collapsed ? '▸' : '▾';
+  const collapse = $('#navCollapse');
+  if (collapse) collapse.onclick = () => {
+    const sh = $('#shell'); sh.classList.toggle('sidebar-collapsed');
+    collapse.querySelector('.ni').textContent = sh.classList.contains('sidebar-collapsed') ? '»' : '«';
+    window.Motion?.animateIn($('#content'), 'fade');
   };
+  const proj = $('#topProject');
+  if (proj) proj.onclick = async () => {
+    const dir = await api.pickFolder(); if (!dir) return;
+    state.settings.workDir = dir; saveSettings();
+    $('#topProjectName').textContent = dir.split(/[\\/]/).pop() || dir;
+    toast('Проєкт обрано: ' + dir);
+  };
+  const ctxMenu = $('#ctxMenu');
+  const moreBtn = $('#topMoreBtn');
+  if (moreBtn && ctxMenu) {
+    moreBtn.onclick = (e) => { e.stopPropagation(); ctxMenu.hidden = !ctxMenu.hidden; window.Motion?.animateIn(ctxMenu, 'scale'); };
+    document.addEventListener('click', e => { if (!ctxMenu.hidden && !ctxMenu.contains(e.target) && e.target !== moreBtn) ctxMenu.hidden = true; });
+    ctxMenu.querySelectorAll('[data-ctx]').forEach(b => b.onclick = () => {
+      ctxMenu.hidden = true;
+      const a = b.dataset.ctx;
+      if (a === 'screen') tgSend('screen');
+      else if (a === 'shortcuts') toggleShortcuts();
+      else if (a === 'panel') $('#shell').classList.toggle('no-right');
+      else if (a === 'palette') openPalette();
+      else if (a === 'settings') go('settings');
+    });
+  }
+  const topName = $('#topProjectName');
+  if (topName && state.settings.workDir) topName.textContent = state.settings.workDir.split(/[\\/]/).pop() || state.settings.workDir;
   $('#winMin').onclick = () => api.minimize();
   $('#winMax').onclick = () => api.maximize();
   $('#winClose').onclick = () => api.close();
@@ -1419,7 +1462,7 @@ async function boot() {
     if (e.key === 'ArrowUp') { e.preventDefault(); palette.idx = Math.max(0, palette.idx-1); renderPalette(); }
     if (e.key === 'Enter') { e.preventDefault(); runPalette(); }
   });
-  $$('.nav-item').forEach(b => b.onclick = () => go(b.dataset.route));
+  $$('.nav-item').forEach(b => { if (b.id !== 'navCollapse') b.onclick = () => go(b.dataset.route); });
 
   const pushAgentEvent = (evt, isUpdate = false) => {
     if (!evt) return;
