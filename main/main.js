@@ -10,7 +10,7 @@ const { createGameStudio } = require('./modules/game-studio');
 const { createWorkstation } = require('./modules/workstation');
 const { createTelegramController } = require('./modules/telegram-controller');
 
-const APP_VERSION = '11.0.0';
+const APP_VERSION = '11.0.1';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
