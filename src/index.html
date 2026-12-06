@@ -42,29 +42,18 @@
         </div>
 
         <nav id="nav">
-          <button class="nav-item active" data-route="dashboard"><span class="ni"><img src="assets/icons/home.png" alt=""></span><span>Главная</span></button>
-          <button class="nav-item" data-route="chats"><span class="ni"><img src="assets/icons/chat.png" alt=""></span><span>Чаты</span><span class="nav-count" id="chatCount">3</span></button>
-          <button class="nav-item" data-route="analytics"><span class="ni"><img src="assets/icons/brain.png" alt=""></span><span>Аналітика</span></button>
-          <button class="nav-item" data-route="autonomous"><span class="ni"><img src="assets/icons/rocket.png" alt=""></span><span>Autonomous</span><span class="nav-new">NEW</span></button>
+          <button class="nav-item nav-collapse" id="navCollapse" title="Згорнути / розгорнути панель"><span class="ni">«</span><span>Згорнути</span></button>
+          <button class="nav-item active" data-route="dashboard"><span class="ni"><img src="assets/icons/home.png" alt=""></span><span>Головна</span></button>
+          <button class="nav-item" data-route="chats"><span class="ni"><img src="assets/icons/chat.png" alt=""></span><span>Чати</span><span class="nav-count" id="chatCount">3</span></button>
+          <button class="nav-item" data-route="projects"><span class="ni"><img src="assets/icons/projects.png" alt=""></span><span>Проєкти</span></button>
+          <button class="nav-item" data-route="taskhistory"><span class="ni"><img src="assets/icons/refresh.png" alt=""></span><span>Історія задач</span></button>
+          <div class="nav-divider"></div>
+          <button class="nav-item" data-route="autonomous"><span class="ni"><img src="assets/icons/rocket.png" alt=""></span><span>Autonomous</span></button>
           <button class="nav-item" data-route="agents"><span class="ni"><img src="assets/icons/bot.png" alt=""></span><span>Agents</span></button>
           <button class="nav-item" data-route="brain"><span class="ni"><img src="assets/icons/brain.png" alt=""></span><span>Project Brain</span></button>
-          <button class="nav-item advanced-toggle" id="advancedToggle" title="Розгорнути/згорнути додаткові інструменти"><span class="ni">🧰</span><span>Інструменти</span><span id="advArrow">▸</span></button>
-          <div id="advancedNav" class="advanced-nav collapsed">
-            <button class="nav-item" data-route="optstudio"><span class="ni"><img src="assets/icons/rocket.png" alt=""></span><span>Optimization</span></button>
-            <button class="nav-item" data-route="modstudio"><span class="ni"><img src="assets/icons/game.png" alt=""></span><span>Modding Studio</span></button>
-            <button class="nav-item" data-route="reverselab"><span class="ni"><img src="assets/icons/decompiler.png" alt=""></span><span>Reverse Lab</span></button>
-            <button class="nav-item" data-route="porting"><span class="ni"><img src="assets/icons/fusion.png" alt=""></span><span>Game Porting</span></button>
-            <button class="nav-item" data-route="migration"><span class="ni"><img src="assets/icons/refresh.png" alt=""></span><span>Engine Migration</span></button>
-            <button class="nav-item" data-route="apkbuild"><span class="ni"><img src="assets/icons/optimization.png" alt=""></span><span>APK Build</span></button>
-          </div>
-          <button class="nav-item" data-route="fusion"><span class="ni"><img src="assets/icons/fusion.png" alt=""></span><span>Game Fusion</span></button>
-          <button class="nav-item" data-route="decompiler"><span class="ni"><img src="assets/icons/decompiler.png" alt=""></span><span>Декомпилятор</span></button>
-          <button class="nav-item" data-route="optimization"><span class="ni"><img src="assets/icons/optimization.png" alt=""></span><span>Оптимізація</span></button>
-          <button class="nav-item" data-route="reduce"><span class="ni"><img src="assets/icons/reduce.png" alt=""></span><span>Сжатие игры</span></button>
-          <button class="nav-item" data-route="graphics"><span class="ni"><img src="assets/icons/graphics.png" alt=""></span><span>Улучшение графики</span></button>
-          <button class="nav-item" data-route="projects"><span class="ni"><img src="assets/icons/projects.png" alt=""></span><span>Проекты</span></button>
-          <button class="nav-item" data-route="profile"><span class="ni"><img src="assets/icons/profile.png" alt=""></span><span>Профиль</span></button>
-          <button class="nav-item" data-route="settings"><span class="ni"><img src="assets/icons/settings.png" alt=""></span><span>Настройки</span></button>
+          <div class="nav-divider"></div>
+          <button class="nav-item" data-route="analytics"><span class="ni"><img src="assets/icons/brain.png" alt=""></span><span>Аналітика</span></button>
+          <button class="nav-item" data-route="settings"><span class="ni"><img src="assets/icons/settings.png" alt=""></span><span>Налаштування</span></button>
         </nav>
 
         <button class="new-chat" id="newChatBtn">+ Новый чат</button>
@@ -94,8 +83,18 @@
       <!-- Center workspace -->
       <main id="workspace">
         <div id="topbar">
-          <div class="global-search"><img class="icon sm" src="assets/icons/search.png" alt=""><input id="globalSearch" placeholder="Поиск по MatirqHub... (Ctrl + K)"></div>
-          <div class="topbar-right"><button class="top-icon" id="topTelegram" title="Надіслати скрін у Telegram">📸</button><button class="top-icon" id="topShortcuts" title="Гарячі клавіші (Ctrl + /)">⌨</button><button class="top-icon" id="topPanelBtn" title="Панель"><img src="assets/icons/panel.png" alt=""></button><button class="top-icon" id="topMoreBtn" title="Більше"><img src="assets/icons/more.png" alt=""></button></div>
+          <button class="top-project" id="topProject" title="Обрати проєкт">📁 <span id="topProjectName">Проєкт не обрано</span></button>
+          <div class="global-search"><img class="icon sm" src="assets/icons/search.png" alt=""><input id="globalSearch" placeholder="Пошук або команда... (Ctrl + K)"></div>
+          <div class="topbar-right">
+            <button class="top-icon" id="topMoreBtn" title="Дії">⋯</button>
+            <div id="ctxMenu" class="ctx-menu" hidden>
+              <button data-ctx="screen">📸 Скрін у Telegram</button>
+              <button data-ctx="shortcuts">⌨ Гарячі клавіші</button>
+              <button data-ctx="panel">◧ Права панель</button>
+              <button data-ctx="palette">⌕ Усі інструменти</button>
+              <button data-ctx="settings">⚙ Налаштування</button>
+            </div>
+          </div>
         </div>
         <div id="content"></div>
       </main>
