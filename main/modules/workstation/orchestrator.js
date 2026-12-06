@@ -77,6 +77,7 @@ class WorkstationOrchestrator {
     s.goal = String(message || '').trim().slice(0, 4000);
     s.workDir = path.resolve(String(workDir || this.deps.settings()?.workDir || ''));
     s.attachments = (attachments || []).slice(0, 10);
+    s.ctx.task = s.goal; // tools may read goal from shared context
     s.autoIsolate = isolated !== false;
     s.maxHeal = Math.max(0, Math.min(3, Number(this.deps.maxHeal ?? 1)));
     s.signatureHits = {};
