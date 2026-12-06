@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('matirq', {
   pickAnyFile: () => ipcRenderer.invoke('dialog:pick-any-file'),
   saveFile: (opts) => ipcRenderer.invoke('dialog:save-file', opts),
   pickJson: () => ipcRenderer.invoke('dialog:pick-json'),
+  fsExists: (payload) => ipcRenderer.invoke('fs:exists', payload),
   readTextFile: (p) => ipcRenderer.invoke('fs:read-text-file', p),
   writeTextFile: (p, data) => ipcRenderer.invoke('fs:write-text-file', p, data),
   saveClipboardImage: (payload) => ipcRenderer.invoke('clipboard:save-image', payload),
