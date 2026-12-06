@@ -146,7 +146,8 @@
       return r;
     }
     const r = await api.wsAsk({ message: text, workDir: H.state.settings.workDir, attachments: S.attachments.map(a => a.path), llm: true });
-    if (r.ok) { S.attachments = []; H.toast(`MatirqGPT: план з ${r.steps} інструментів`); }
+    if (r.ok && r.answer) H.toast(String(r.answer).slice(0, 300));
+    else if (r.ok) { S.attachments = []; H.toast(`MatirqGPT: план з ${r.steps} інструментів`); }
     else H.toast(r.error || 'Помилка');
     refresh(true); return r;
   }
