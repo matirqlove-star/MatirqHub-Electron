@@ -38,7 +38,7 @@ function createCognitive({ storeDir, settings, getLogs, runtime, emit }) {
     const keys = ['avgFps', 'low1Fps', 'frameTimeMs', 'cpuPct', 'gpuPct', 'ramMB', 'vramMB'];
     const rows = keys.map(k => ({ metric: k, before: before?.metrics?.[k] ?? null, after: after?.metrics?.[k] ?? null }));
     return {
-      ok: true, before, after, rows,
+      ok: true, before, after, rows, records: all.slice(-20),
       projectSize: { before: before?.project?.bytes ?? null, after: after?.project?.bytes ?? null },
       buildSize: { before: before?.buildSize ?? null, after: after?.buildSize ?? null },
       errors: { before: before?.errors ?? null, after: after?.errors ?? null },
