@@ -10,7 +10,7 @@ const { createGameStudio } = require('./modules/game-studio');
 const { createWorkstation } = require('./modules/workstation');
 const { createTelegramController } = require('./modules/telegram-controller');
 
-const APP_VERSION = '10.1.0';
+const APP_VERSION = '11.0.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -22,6 +22,13 @@ let INTEL = null;
 let STUDIO = null;
 let WS = null;
 let TG_CTRL = null;
+let tgLockOwned = false;
+let tgPollBackoff = 3000;
+let tgConflictCount = 0;
+let tgHeartbeatTimer = null;
+let unresponsiveCount = 0;
+let lastUnresponsive = 0;
+let performanceModeSent = false;
 
 const APP_LOG = [];
 function pushLog(level, msg, extra = '') {
@@ -65,8 +72,21 @@ function createWindow() {
     pushLog(lvl, message, `${sourceId}:${line}`);
   });
   win.webContents.on('render-process-gone', (_e, details) => pushLog('error', 'render-process-gone', JSON.stringify(details)));
-  win.on('unresponsive', () => pushLog('warn', 'window-unresponsive'));
+  win.on('unresponsive', () => {
+    const now = Date.now();
+    if (now - lastUnresponsive < 60000) return;
+    lastUnresponsive = now; unresponsiveCount++;
+    pushLog('warn', 'window-unresponsive', `count=${unresponsiveCount}`);
+    if (unresponsiveCount >= 2 && !performanceModeSent && win && !win.isDestroyed()) {
+      performanceModeSent = true;
+      try { win.webContents.send('app:performance-mode'); } catch {}
+      pushLog('info', 'performance-mode-on', 'LiquidGlass/animations disabled after repeated hangs');
+    }
+  });
+  win.on('responsive', () => { if (unresponsiveCount) pushLog('info', 'window-responsive'); });
   win.on('closed', () => { win = null; });
+
+  app.on('before-quit', () => { tgReleaseLock(); });
   pushLog('info', 'app-start', `v${APP_VERSION}`);
 }
 
@@ -181,7 +201,8 @@ ipcMain.handle('settings:get', () => readJson(settingsPath(), {
   provider: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-r1',
   key: '', useOpencode: true, opencodeModel: 'opencode/hy4-flash-free', agent: 'matirq-chat',
   playerName: 'slava_gg', updateRepo: DEFAULT_REPO, reduceMotion: false, workDir: '', diagWebhook: '', diagAutoSend: false,
-  telegramToken: '', telegramChatId: '', autoModel: true, preferredModel: '', allowExternalPrivate: false
+  telegramToken: '', telegramChatId: '', autoModel: true, preferredModel: '', allowExternalPrivate: false,
+  visualProfile: 'auto', animationIntensity: 1
 }));
 ipcMain.handle('settings:set', (_e, s) => writeJson(settingsPath(), s));
 
@@ -385,6 +406,13 @@ function sendActivity(a, runId = activeChatRunId) {
   if (evt && evt.status === 'running' && !a.keepRunning) finishEvent(evt, 'done');
   return evt;
 }
+function classifyAiFailure(text) {
+  const low = String(text || '').toLowerCase();
+  if (/free usage limit|usage limit reached|rate limit|quota exceeded|subscribe to opencode|connect a provider/.test(low)) {
+    return { reason: 'USAGE_LIMIT', message: 'Ліміт безкоштовного використання OpenCode вичерпано. Змініть модель у Налаштуваннях або підключіть свого провайдера/підписку.' };
+  }
+  return { reason: 'AI_ERROR', message: String(text || 'Невідома помилка AI').slice(0, 500) };
+}
 function sendChunk(text, runId = activeChatRunId) { if (runId !== chatRunId || !win) return; win.webContents.send('chat:chunk', { text }); }
 function sendDone(payload, runId = activeChatRunId) {
   if (runId !== chatRunId || !win) return;
@@ -515,7 +543,8 @@ ipcMain.handle('chat:run', async (_e, payload) => {
     const text = (r.out + (r.err && !r.out ? '\n' + r.err : '')).replace(/\x1b\[[0-9;]*m/g, '').trim();
     if (runId !== chatRunId) return { started: false, stale: true };
     sendStatus(r.code === 0 ? '✓ Завершено' : '⚠️ Помилка', { done: true, ok: r.code === 0 });
-    sendDone({ ok: r.code === 0, text, code: r.code });
+    const fail = r.code === 0 ? null : classifyAiFailure(text);
+    sendDone({ ok: r.code === 0, text: fail ? fail.message : text, code: r.code, reason: fail?.reason || null });
     return { started: true };
   }
 
@@ -591,7 +620,8 @@ ipcMain.handle('chat:run', async (_e, payload) => {
       if (chatReq === req) chatReq = null;
       if (runId !== chatRunId) return resolve({ started: false, stale: true });
       sendStatus('⚠️ Помилка', { done: true, ok: false });
-      sendDone({ ok: false, text: e.message });
+      const fail = classifyAiFailure(e.message);
+      sendDone({ ok: false, text: fail.message, reason: fail.reason });
       resolve({ started: false, error: e.message });
     });
     chatReq = req;
@@ -772,6 +802,19 @@ ipcMain.handle('telegram:send', async (_e, payload = {}) => {
 
 // ------------------------------------------------------------------ telegram bot interface (no UI actions needed)
 let tgPolling = false;
+function tgLockFile() { return path.join(userDir(), 'telegram-poll.lock'); }
+function tgAcquireLock() {
+  try {
+    if (fs.existsSync(tgLockFile())) {
+      const j = JSON.parse(fs.readFileSync(tgLockFile(), 'utf8'));
+      if (j.pid !== process.pid && Date.now() - new Date(j.at).getTime() < 60000) return false;
+    }
+  } catch {}
+  try { fs.writeFileSync(tgLockFile(), JSON.stringify({ pid: process.pid, at: new Date().toISOString() })); tgLockOwned = true; return true; }
+  catch { return false; }
+}
+function tgHeartbeat() { if (tgLockOwned) { try { fs.writeFileSync(tgLockFile(), JSON.stringify({ pid: process.pid, at: new Date().toISOString() })); } catch {} } }
+function tgReleaseLock() { if (tgLockOwned) { try { fs.unlinkSync(tgLockFile()); } catch {} tgLockOwned = false; } if (tgHeartbeatTimer) { clearInterval(tgHeartbeatTimer); tgHeartbeatTimer = null; } }
 let tgOffset = 0;
 let tgChatId = '';
 let tgDeviceId = '';
@@ -879,7 +922,9 @@ async function tgHandleUpdate(u) {
 async function tgStartPolling() {
   if (tgPolling) return;
   const token = tgBuiltinToken(); if (!token) return;
+  if (!tgAcquireLock()) { pushLog('info', 'telegram-poll-skip', 'another running instance already polls this bot'); return; }
   tgPolling = true;
+  tgHeartbeatTimer = setInterval(tgHeartbeat, 20000);
   const s = tgSettings();
   tgOffset = Number(s.telegramOffset) || 0;
   tgChatId = String(s.telegramChatId || '') || await tgDetectChat(token);
@@ -893,8 +938,25 @@ async function tgStartPolling() {
         await tgHandleUpdate(u);
       }
       if (updates?.length) tgSave({ telegramOffset: tgOffset });
-    } catch (e) { pushLog('warn', 'telegram-poll', e.message); await new Promise(r => setTimeout(r, 3000)); }
+      tgConflictCount = 0; tgPollBackoff = 3000; tgHeartbeat();
+    } catch (e) {
+      const msg = String(e?.message || e);
+      if (/conflict|terminated by other getUpdates/i.test(msg)) {
+        tgConflictCount++;
+        tgPollBackoff = Math.min(60000, tgPollBackoff * 2);
+        if (tgConflictCount === 1) pushLog('warn', 'telegram-conflict', 'another getUpdates consumer detected — backing off');
+        if (tgConflictCount >= 3) {
+          pushLog('warn', 'telegram-poll-stop', 'stopped polling to avoid conflict; in-app buttons still work');
+          tgPolling = false; tgReleaseLock(); break;
+        }
+      } else {
+        pushLog('warn', 'telegram-poll', msg.slice(0, 200));
+        tgPollBackoff = 3000;
+      }
+      await new Promise(r => setTimeout(r, tgPollBackoff));
+    }
   }
+  tgReleaseLock();
 }
 
 ipcMain.handle('system:stats', async () => {
