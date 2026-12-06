@@ -218,11 +218,12 @@ function createToolRegistry(B) {
     description: 'Загальне пояснення/відповідь через OpenCode',
     keywords: ['поясни', 'expl', 'що', 'why', 'чому', 'як'],
     run: async (ctx, p) => {
-      if (!B.runtime?.isAvailable?.()) return { ok: false, summary: 'OpenCode недоступний' };
+      if (!B.runtime?.isAvailable?.()) return { ok: false, reason: 'NO_OPENCODE', summary: 'OpenCode CLI не знайдено. Встановіть його в Налаштуваннях або вкажіть інший провайдер.' };
       const goal = String(p.task || ctx.task || '');
       const r = await B.runtime.run({ role: roleById()['architect'], task: { id: 'ws-chat', title: goal.slice(0, 120), description: goal, criteria: [] }, workDir: p.workDir || B.settings()?.workDir || '', context: ctx.brainContext || '', timeoutMs: 180000, model: p.model || ctx.model || '' });
       ctx.answer = String(r.output || r.error || '').slice(0, 6000);
-      return { ok: r.ok, summary: r.ok ? 'Відповідь отримано' : 'Помилка OpenCode', data: { answer: ctx.answer } };
+      if (!r.ok) return { ok: false, reason: r.reason || 'OPENCODE_ERROR', summary: String(r.error || r.output || 'Помилка OpenCode').slice(0, 500), data: { answer: ctx.answer } };
+      return { ok: true, summary: 'Відповідь отримано', data: { answer: ctx.answer } };
     }
   });
 
