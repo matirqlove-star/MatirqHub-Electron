@@ -153,7 +153,13 @@ function createCognitive({ storeDir, settings, getLogs, runtime, emit }) {
   function runCommandSafe(cmd, args, cwd, timeoutMs = 120000) {
     return new Promise(resolve => {
       let out = '', done = false; let child;
-      try { child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+      // On Windows, npm/npx/python are usually .cmd shims not resolvable by spawn() directly.
+      const useShell = process.platform === 'win32' && !/\.(exe|bat|cmd)$/i.test(cmd);
+      try {
+        child = useShell
+          ? spawn('cmd', ['/c', cmd, ...args], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+          : spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      }
       catch (e) { return resolve({ attempted: false, ok: false, error: e.message }); }
       const t = setTimeout(() => { try { child.kill(); } catch {} finish({ attempted: true, ok: false, error: 'timeout' }); }, timeoutMs);
       const finish = v => { if (done) return; done = true; clearTimeout(t); resolve(v); };
