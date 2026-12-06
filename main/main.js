@@ -8,8 +8,9 @@ const { spawn } = require('child_process');
 const { createIntelligence } = require('./modules/intelligence');
 const { createGameStudio } = require('./modules/game-studio');
 const { createWorkstation } = require('./modules/workstation');
+const { createTelegramController } = require('./modules/telegram-controller');
 
-const APP_VERSION = '10.0.0';
+const APP_VERSION = '10.1.0';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -20,6 +21,7 @@ let chatReq = null;
 let INTEL = null;
 let STUDIO = null;
 let WS = null;
+let TG_CTRL = null;
 
 const APP_LOG = [];
 function pushLog(level, msg, extra = '') {
@@ -91,6 +93,17 @@ app.whenReady().then(() => {
       intel: INTEL, studio: STUDIO
     });
     pushLog('info', 'unified-workstation-ready');
+    TG_CTRL = createTelegramController({
+      ws: WS?.ws, registry: WS?.registry, cognitive: WS?.backend?.cognitive,
+      settings: () => readJson(settingsPath(), {}),
+      setSettings: (s) => writeJson(settingsPath(), s),
+      sendText: (chatId, text, markup) => tgPost(tgBuiltinToken(), 'sendMessage', { chat_id: chatId, text: String(text).slice(0, 4000), parse_mode: 'HTML', ...(markup ? { reply_markup: markup } : {}) }).catch(() => {}),
+      sendDocument: (chatId, name, buffer, caption) => tgUpload(tgBuiltinToken(), 'sendDocument', { chat_id: chatId, caption }, name, buffer, 'application/octet-stream').catch(() => {}),
+      answer: (id, text) => tgPost(tgBuiltinToken(), 'answerCallbackQuery', { callback_query_id: id, ...(text ? { text } : {}) }).catch(() => {}),
+      getLogs: async () => ({ ok: true, logs: APP_LOG.slice(-200) }),
+      capture: async () => { const r = await (async () => { try { const img = await win.webContents.capturePage(); return img.toJPEG(70); } catch { return null; } })(); return r; }
+    });
+    pushLog('info', 'telegram-control-ready');
   } catch (e) { pushLog('error', 'intelligence-core-fail', e.message); }
   tgStartPolling().catch(e => pushLog('warn', 'telegram-bot-start-fail', e.message));
 });
@@ -777,7 +790,8 @@ function tgDeviceCard() {
     text: `🖥 <b>${tgEsc(d.name)}</b>\nMatirqHub v${APP_VERSION} · онлайн\n${new Date().toLocaleString('uk-UA')}\n\nОберіть дію 👇`,
     markup: { inline_keyboard: [
       [{ text: '📸 Скрін', callback_data: `act:${d.id}:screen` }, { text: '📄 Логи', callback_data: `act:${d.id}:log` }],
-      [{ text: '📦 Скрін + логи', callback_data: `act:${d.id}:both` }, { text: 'ℹ️ Статус', callback_data: `act:${d.id}:status` }]
+      [{ text: '📦 Скрін + логи', callback_data: `act:${d.id}:both` }, { text: 'ℹ️ Статус', callback_data: `act:${d.id}:status` }],
+      [{ text: '🤖 Команди MatirqGPT', callback_data: 'ws:help' }, { text: '📊 СтатусAI', callback_data: 'ws:status' }]
     ] }
   };
 }
@@ -834,7 +848,12 @@ async function tgPerform(chatId, action) {
 async function tgHandleUpdate(u) {
   const token = tgBuiltinToken();
   if (u.callback_query) {
-    const q = u.callback_query; const parts = String(q.data || '').split(':');
+    const q = u.callback_query;
+    if (TG_CTRL) {
+      const handled = await TG_CTRL.handleUpdate(u, { token, chatId: String(q.message?.chat?.id || '') });
+      if (handled === true) return;
+    }
+    const parts = String(q.data || '').split(':');
     if (parts[0] === 'act' && parts[1]) {
       const mine = parts[1] === tgDevice().id;
       try { await tgPost(token, 'answerCallbackQuery', { callback_query_id: q.id, ...(mine ? { text: 'Виконую...' } : {}) }); } catch {}
@@ -847,6 +866,14 @@ async function tgHandleUpdate(u) {
   const m = u.message; if (!m) return;
   const chatId = String(m.chat?.id || ''); if (!chatId) return;
   tgSave({ telegramChatId: chatId }); tgChatId = chatId;
+  if (TG_CTRL) {
+    const handled = await TG_CTRL.handleUpdate(u, { token, chatId });
+    if (handled && handled.__passthrough) {
+      const action = handled.__passthrough === '/log' ? 'log' : handled.__passthrough === '/both' ? 'both' : 'screen';
+      await tgPerform(chatId, action); return;
+    }
+    if (handled === true) return;
+  }
   if (/^\/(start|help|devices|computer|comp|online)\b/i.test(String(m.text || '').trim())) await tgRegisterDevice(chatId);
 }
 async function tgStartPolling() {
