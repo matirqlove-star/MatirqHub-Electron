@@ -611,7 +611,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hero-matirq.png" alt="MatirqGPT — AI асистент">
-    <div class="hero-content"><h1>MatirqHub <span>v11.0.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v11.0.2</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
