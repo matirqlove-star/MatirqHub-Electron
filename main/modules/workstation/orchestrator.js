@@ -129,9 +129,13 @@ class WorkstationOrchestrator {
       }
       // Risky operations run on an isolated copy by default; originals stay untouched.
       if (step.risk && step.risk !== 'safe' && s.autoIsolate && !s.ctx.isolated) {
-        const iso = await this.deps.registry.run('workspace.isolate', s.ctx, { workDir: s.workDir });
-        if (iso?.ok) { s.ctx.workDir = iso.data.copy; s.ctx.isolated = true; this.emit('info', `Ізольована копія створена: ${iso.data.copy}`); }
-        else this.emit('warn', `Ізоляція не вдалася: ${iso?.summary || ''} — працюємо в оригінальній папці`);
+        try {
+          const iso = await this.deps.registry.run('workspace.isolate', s.ctx, { workDir: s.workDir });
+          if (iso?.ok && iso.data?.copy) {
+            s.ctx.workDir = iso.data.copy; s.ctx.isolated = true;
+            this.emit('info', `Ізольована копія створена: ${iso.data.copy}`);
+          } else this.emit('warn', `Ізоляція недоступна: ${iso?.summary || 'немає даних'} — працюємо в початковій папці`);
+        } catch (e) { this.emit('warn', `Ізоляція не вдалася: ${e.message} — працюємо в початковій папці`); }
         params.workDir = s.ctx.workDir || s.workDir;
       }
       step.status = 'running'; step.startedAt = U.now(); step.attempts++;
@@ -185,7 +189,7 @@ class WorkstationOrchestrator {
     s.running = false; s.finishedAt = U.now();
     s.report = {
       goal: s.goal, workDir: s.workDir, startedAt: s.startedAt, finishedAt: s.finishedAt,
-      verdict: s.steps.some(x => x.status === 'failed') ? 'Частково виконано' : s.steps.some(x => x.status === 'cancelled') ? 'Перервано' : 'Виконано',
+      verdict: (s.unresolved?.length || s.steps.some(x => x.status === 'failed')) ? 'Частково виконано' : s.steps.some(x => x.status === 'cancelled') ? 'Перервано' : 'Виконано',
       steps: s.steps.map(x => ({ name: x.name, toolId: x.toolId, status: x.status, summary: x.result?.summary || x.error || '' })),
       artifacts: s.artifacts || [], stats: s.stats, unresolved: s.unresolved || [], checkpoint: s.checkpoint || null, model: s.ctx.modelPlan || null
     };
@@ -223,7 +227,7 @@ class WorkstationOrchestrator {
     if (s.signatureHits[sig] >= 2 || s.healed >= s.maxHeal) {
       if (this.deps.cognitive?.timeList?.().length) {
         const cp = this.deps.cognitive.timeList()[0];
-        const rb = await this.deps.cognitive.restore(cp.id, [], true).catch(() => null);
+        const rb = await Promise.resolve(this.deps.cognitive.restore(cp.id, [], true)).catch(() => null);
         if (rb?.ok) { s.checkpoint = cp; this.emit('warn', `Виконано rollback до точки ${cp.id}: відновлено ${rb.restored} файлів`); }
         else this.emit('warn', 'Rollback не вдалося виконати');
       }
