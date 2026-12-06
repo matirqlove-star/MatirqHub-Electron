@@ -713,3 +713,113 @@ kbd{font-family:inherit;font-size:10px;background:rgba(168,85,255,.18);border:1p
 #advArrow{margin-left:auto;font-size:10px;color:#7f879f}
 .ws-preview{border:1px dashed rgba(255,200,80,.3);border-radius:8px;padding:7px 9px;margin:5px 0;background:rgba(255,200,80,.05);color:#e0d6b8;font-size:10px;line-height:1.5}
 .ws-preview b{display:block;color:#ffcf5c;margin-bottom:2px}
+
+/* ================= Motion Design System / Performance Overhaul ================= */
+:root{
+  --mh-dur-xs:90ms; --mh-dur-sm:160ms; --mh-dur-md:240ms; --mh-dur-lg:360ms; --mh-dur-xl:520ms;
+  --mh-spring:cubic-bezier(.22,1.35,.36,1); --mh-smooth:cubic-bezier(.22,.8,.28,1);
+  --mh-enter:cubic-bezier(0,0,.2,1); --mh-exit:cubic-bezier(.4,0,1,1);
+  --mh-font-xs:10px; --mh-font-sm:11px; --mh-font-md:12.5px; --mh-font-lg:15px; --mh-font-xl:22px;
+  --mh-glow:0 0 0 1px rgba(190,160,255,.12), 0 8px 28px rgba(105,55,220,.10);
+}
+html{scrollbar-gutter:stable}
+body{font-size:var(--mh-font-md);line-height:1.5;letter-spacing:.005em}
+h1,h2,h3,h4{letter-spacing:-.015em;line-height:1.2}
+small,.muted,.mh-dim{font-size:var(--mh-font-xs)}
+
+/* GPU-friendly micro-interactions */
+button,.btn,.top-icon,.nav-item,.chip,.tab,.choice-btn,.mh-mini,.ws-mini{
+  transition:transform var(--mh-dur-sm) var(--mh-smooth), background var(--mh-dur-md) var(--mh-smooth),
+    border-color var(--mh-dur-md) var(--mh-smooth), box-shadow var(--mh-dur-md) var(--mh-smooth), color var(--mh-dur-sm) linear !important;
+  will-change:transform;
+}
+button:hover,.btn:hover,.top-icon:hover,.choice-btn:hover{transform:translate3d(0,-1px,0)}
+button:active,.btn:active,.top-icon:active,.choice-btn:active{transform:translate3d(0,1px,0) scale(.985)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid rgba(190,160,255,.75); outline-offset:2px;
+}
+.input,input,textarea,select{transition:border-color var(--mh-dur-md) var(--mh-smooth),box-shadow var(--mh-dur-md) var(--mh-smooth)}
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(168,85,255,.12)}
+
+/* Cards: depth without layout cost */
+.panel,.stat-card,.feature-card,.agent-card,.project-row,.session-item,.msg,.choice-block,.chart-panel,.mh-task{
+  transition:transform var(--mh-dur-md) var(--mh-smooth),box-shadow var(--mh-dur-md) var(--mh-smooth),border-color var(--mh-dur-md) var(--mh-smooth) !important;
+}
+.panel:hover,.stat-card:hover,.feature-card:hover,.agent-card:hover{transform:translate3d(0,-2px,0);box-shadow:var(--mh-glow)}
+.session-item:hover{transform:translate3d(2px,0,0)}
+
+/* Switch physics */
+.switch i,.switch::after,.switch>div{transition:transform var(--mh-dur-lg) var(--mh-spring),background var(--mh-dur-md) var(--mh-smooth) !important}
+
+/* Entry / exit animations */
+@keyframes mhEnter{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+@keyframes mhScaleIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes mhSlideIn{from{opacity:0;transform:translate3d(14px,0,0)}to{opacity:1;transform:none}}
+@keyframes mhToastIn{from{opacity:0;transform:translate3d(0,12px,0) scale(.96)}to{opacity:1;transform:none}}
+@keyframes mhShimmer{from{transform:translate3d(-100%,0,0)}to{transform:translate3d(100%,0,0)}}
+@keyframes mhPulse{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes mhRing{to{transform:rotate(360deg)}}
+.page-enter{animation:mhEnter var(--mh-dur-lg) var(--mh-enter) both}
+.modal{animation:mhScaleIn var(--mh-dur-md) var(--mh-spring) both}
+.toast{animation:mhToastIn var(--mh-dur-md) var(--mh-spring) both}
+#cmdkOverlay.open .cmdk{animation:mhScaleIn var(--mh-dur-md) var(--mh-spring) both}
+.nav-item.active{transition:background var(--mh-dur-md) var(--mh-smooth),transform var(--mh-dur-md) var(--mh-spring)}
+.nav-item.active .ni{transform:scale(1.06)}
+
+/* Chat streaming: transform/opacity only, no layout thrash */
+.msg{animation:mhEnter var(--mh-dur-md) var(--mh-enter) both}
+.md{transition:opacity var(--mh-dur-sm) linear}
+.msg.streaming .md{opacity:.96}
+.thought-block,.agent-event.running{animation:mhEnter var(--mh-dur-sm) var(--mh-smooth) both}
+.agent-event.running .ev-dur.live{animation:mhPulse 1.4s ease-in-out infinite}
+.status-dot,.onlinedot,.ws-dot.on{animation:mhPulse 1.6s ease-in-out infinite}
+.choice-btn{animation:mhSlideIn var(--mh-dur-md) var(--mh-enter) both}
+#activityCard{animation:mhEnter var(--mh-dur-md) var(--mh-smooth) both}
+.diff-view{animation:mhEnter var(--mh-dur-sm) var(--mh-smooth) both}
+
+/* Skeleton loaders */
+.mh-skeleton{position:relative;overflow:hidden;border-radius:10px;background:rgba(255,255,255,.055)}
+.mh-skeleton::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.09),transparent);transform:translate3d(-100%,0,0);animation:mhShimmer 1.4s linear infinite}
+.mh-ring{width:22px;height:22px;border-radius:50%;border:2px solid rgba(190,160,255,.2);border-top-color:#b388ff;animation:mhRing .8s linear infinite}
+.mh-progress i,.ws-bar i{will-change:width}
+
+/* Ambient atmosphere: one cheap gradient layer, no particles */
+#lg-bg::before{content:'';position:absolute;inset:-20%;background:
+  radial-gradient(48% 42% at 18% 12%,rgba(124,58,237,.16),transparent 70%),
+  radial-gradient(42% 38% at 82% 82%,rgba(37,99,235,.12),transparent 70%);
+  transform:translate3d(0,0,0);animation:ambientDrift 24s ease-in-out infinite alternate;pointer-events:none}
+@keyframes ambientDrift{from{transform:translate3d(-1.5%,-1%,0) scale(1)}to{transform:translate3d(1.5%,1%,0) scale(1.04)}}
+
+/* No-WebGL fallback keeps premium depth with static CSS */
+.no-webgl #sidebar,.no-webgl #workspace,.no-webgl #rightPanel{
+  background:linear-gradient(158deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 40%,rgba(124,58,237,.06));
+  border:1px solid rgba(190,160,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 24px 60px rgba(0,0,0,.28);
+  backdrop-filter:blur(14px) saturate(130%);
+}
+.no-webgl #lg-bg::before{animation:none}
+
+/* Performance profiles */
+.profile-performance *, .profile-performance *::before, .profile-performance *::after{
+  animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:80ms !important;
+  box-shadow:none !important;text-shadow:none !important;
+}
+.profile-performance #lg-bg::before{display:none}
+.profile-performance .panel,.profile-performance .stat-card{background:rgba(255,255,255,.035)}
+.profile-performance .mh-skeleton::after{animation:none}
+.profile-quality .panel,.profile-quality .stat-card{box-shadow:0 18px 50px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.09)}
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{
+  animation:none !important;transition-duration:.01ms !important;scroll-behavior:auto !important;
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none !important;transition-duration:.01ms !important}
+}
+
+/* Responsive polish */
+@media (max-width:1200px){#rightPanel{width:300px}.analytics-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+@media (max-width:900px){#rightPanel{display:none}.panel-grid{grid-template-columns:1fr}}
+@media (max-width:700px){#sidebar{width:64px}.brand-name,.nav-item>span:not(.ni),.list-head,.session-search input,.sidebar-bottom{display:none}.nav-item{justify-content:center}}
+
+/* New hero banner */
+.hero{height:300px;background:#0d0920}
+.hero img.hero-art{width:82%;object-position:64% center;mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.55) 24%,#000 42%);-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.55) 24%,#000 42%);filter:saturate(1.08) contrast(1.03)}
+.hero-content{width:58%;padding-top:34px}
