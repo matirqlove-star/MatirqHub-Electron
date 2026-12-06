@@ -1,6 +1,6 @@
 {
   "name": "matirqhub-electron",
-  "version": "11.0.0",
+  "version": "11.0.1",
   "description": "MatirqHub — Premium Purple AI Gaming Platform (Electron)",
   "main": "main/main.js",
   "scripts": {
