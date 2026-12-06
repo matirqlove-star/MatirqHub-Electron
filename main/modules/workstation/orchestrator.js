@@ -158,7 +158,7 @@ class WorkstationOrchestrator {
       } catch (e) { res = { ok: false, summary: e.message }; }
       step.result = res || { ok: false, summary: 'Порожній результат' };
       // OpenCode usage limit -> automatically retry once with the router's fallback model.
-      const limited = !res?.ok && /usage limit|free usage|rate limit|quota exceeded|USAGE_LIMIT/i.test(JSON.stringify({ r: res?.reason, s: res?.summary, o: res?.output, e: res?.error }));
+      const limited = !res?.ok && (res?.reason === 'USAGE_LIMIT' || /usage limit|free usage|rate limit|quota exceeded|USAGE_LIMIT/i.test(JSON.stringify({ s: res?.summary, o: res?.output, e: res?.error })));
       if (limited && s.ctx.modelPlan?.fallback && s.ctx.model !== s.ctx.modelPlan.fallback && step.attempts <= 1) {
         s.ctx.model = s.ctx.modelPlan.fallback;
         step.status = 'queued'; step.result = null;
