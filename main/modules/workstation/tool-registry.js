@@ -86,13 +86,14 @@ function createToolRegistry(B) {
     keywords: ['мод', 'mod', 'модифікац', 'modified', 'ігрову Mech', 'механік'],
     run: async (ctx, p) => {
       const name = p.name || 'AI Mod';
-      const created = B.mods.create({ name, targetGame: p.targetGame || '', description: ctx.task || '' });
+      const goal = String(p.task || ctx.task || '');
+      const created = B.mods.create({ name, targetGame: p.targetGame || '', description: goal });
       if (!created.ok) return { ok: false, summary: created.error };
       ctx.mod = created.mod;
       let ai = null;
-      if (ctx.task && B.runtime?.isAvailable?.()) {
+      if (goal && B.runtime?.isAvailable?.()) {
         const role = roleById()['mod_developer'];
-        const task = { id: created.mod.id, title: ctx.task.slice(0, 160), description: ctx.task, criteria: [] };
+        const task = { id: created.mod.id, title: goal.slice(0, 160), description: goal, criteria: [] };
         const context = `${ctx.brainContext || ''}\nМод: ${name}\nПроєкт: ${p.workDir || B.settings()?.workDir}`;
         ai = await B.runtime.run({ role, task, workDir: p.workDir || B.settings()?.workDir, context, timeoutMs: 180000, model: p.model || ctx.model || '' });
       }
@@ -218,7 +219,8 @@ function createToolRegistry(B) {
     keywords: ['поясни', 'expl', 'що', 'why', 'чому', 'як'],
     run: async (ctx, p) => {
       if (!B.runtime?.isAvailable?.()) return { ok: false, summary: 'OpenCode недоступний' };
-      const r = await B.runtime.run({ role: roleById()['architect'], task: { id: 'ws-chat', title: ctx.task.slice(0, 120), description: ctx.task, criteria: [] }, workDir: p.workDir || B.settings()?.workDir || '', context: ctx.brainContext || '', timeoutMs: 180000, model: p.model || ctx.model || '' });
+      const goal = String(p.task || ctx.task || '');
+      const r = await B.runtime.run({ role: roleById()['architect'], task: { id: 'ws-chat', title: goal.slice(0, 120), description: goal, criteria: [] }, workDir: p.workDir || B.settings()?.workDir || '', context: ctx.brainContext || '', timeoutMs: 180000, model: p.model || ctx.model || '' });
       ctx.answer = String(r.output || r.error || '').slice(0, 6000);
       return { ok: r.ok, summary: r.ok ? 'Відповідь отримано' : 'Помилка OpenCode', data: { answer: ctx.answer } };
     }
@@ -385,7 +387,8 @@ function createToolRegistry(B) {
     run: async (ctx, p) => {
       if (!B.runtime?.isAvailable?.()) return { ok: false, summary: 'OpenCode недоступний' };
       const role = roleById()['security_agent'];
-      const task = { id: U.uid('sec'), title: ctx.task.slice(0, 160), description: ctx.task, criteria: [] };
+      const goal = String(p.task || ctx.task || '');
+      const task = { id: U.uid('sec'), title: goal.slice(0, 160), description: goal, criteria: [] };
       const r = await B.runtime.run({ role, task, workDir: p.workDir || ctx.workDir || B.settings()?.workDir || '', context: ctx.brainContext || '', timeoutMs: 180000, model: p.model || ctx.model || '' });
       return { ok: r.ok, summary: r.ok ? 'Аудит безпеки виконано' : (r.error || 'Помилка'), data: { output: String(r.output || '').slice(0, 5000) } };
     }
