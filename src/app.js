@@ -623,7 +623,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hero-matirq.png" alt="MatirqGPT — AI асистент">
-    <div class="hero-content"><h1>MatirqHub <span>v12.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v12.0.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -1403,6 +1403,16 @@ async function boot() {
   const chosenProfile = visualProfile === 'auto' ? window.Motion?.detect() || 'balanced' : visualProfile;
   window.Motion?.apply(chosenProfile, state.settings.animationIntensity ?? 1);
   document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion || window.Motion?.reduced);
+  if (state.settings.workDir) {
+    const exists = await api.fsExists({ path: state.settings.workDir }).catch(() => true);
+    if (!exists) {
+      state.settings.workDir = '';
+      saveSettings();
+      setTimeout(() => toast('Папку проєкту не знайдено — виберіть нову кнопкою 📁'), 800);
+    }
+  }
+  const bootProject = $('#topProjectName');
+  if (bootProject) bootProject.textContent = state.settings.workDir ? (state.settings.workDir.split(/[\\/]/).pop() || state.settings.workDir) : 'Проєкт не обрано';
   loadSessions();
   state.projects = await api.listProjects();
   $('#profileName').textContent = state.settings.playerName || 'slava_gg';
