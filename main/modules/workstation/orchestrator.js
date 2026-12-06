@@ -249,6 +249,15 @@ class WorkstationOrchestrator {
   followup(text) {
     const t = String(text || '').trim(); if (!t) return { ok: false, error: 'Порожнє повідомлення' };
     this.state.followups.push({ t: U.now(), text: t });
+    // A question about the last result is answered from the real report — no new tool plan.
+    if (!this.state.running && this.state.report && /\?|\b(що|як|чому|коли|де|скільки|чи|який|what|why|how|which)\b/i.test(t)) {
+      const r = this.state.report;
+      const answer = `Вердикт: ${r.verdict}. Кроків: ${r.steps?.filter(x => x.status === 'done').length || 0}/${r.steps?.length || 0}. ` +
+        (r.steps || []).filter(x => x.status !== 'done').map(x => `${x.name}: ${x.summary || ''}`).join(' | ') +
+        (r.artifacts?.length ? ` Артефакти: ${r.artifacts.length}` : '');
+      this.emit('info', `Відповідь на follow-up: ${answer.slice(0, 300)}`);
+      return { ok: true, answer };
+    }
     if (/^(так|yes|ok|дозвол|дозволь|продовж|continue)/i.test(t)) {
       const waiting = this.state.steps.find(x => x.status === 'waiting');
       if (waiting) return this.approve(waiting.id);
