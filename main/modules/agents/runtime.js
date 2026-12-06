@@ -46,7 +46,13 @@ class AgentRuntime {
       }, timeoutMs);
       c.stdout.on('data', d => { const s = d.toString(); out += s; });
       c.stderr.on('data', d => { const s = d.toString(); err += s; });
-      c.on('close', code => finish({ ok: code === 0, code, output: U.stripAnsi(out).trim().slice(-12000), error: U.stripAnsi(err).trim().slice(-2000) }));
+      c.on('close', code => {
+        const text = (U.stripAnsi(out) + '\n' + U.stripAnsi(err));
+        const limited = /free usage limit|usage limit reached|rate limit|quota exceeded|subscribe to opencode|connect a provider/i.test(text);
+        finish({ ok: code === 0 && !limited, code, reason: limited ? 'USAGE_LIMIT' : null,
+          output: U.stripAnsi(out).trim().slice(-12000),
+          error: limited ? 'Ліміт OpenCode вичерпано — змініть модель або підключіть провайдера.' : U.stripAnsi(err).trim().slice(-2000) });
+      });
       c.on('error', e => finish({ ok: false, error: e.message, output: U.stripAnsi(out).trim().slice(-12000) }));
     });
   }
