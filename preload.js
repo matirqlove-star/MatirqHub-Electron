@@ -3,6 +3,11 @@ const inv = (channel) => (payload) => ipcRenderer.invoke(channel, payload);
 
 contextBridge.exposeInMainWorld('matirq', {
   // window controls
+  onAppEvent: (cb) => {
+    const fn = (_e, evt) => cb(evt);
+    ipcRenderer.on('app:performance-mode', () => cb('performance-mode'));
+    return () => ipcRenderer.removeListener('app:performance-mode', fn);
+  },
   minimize: () => ipcRenderer.send('app:minimize'),
   maximize: () => ipcRenderer.send('app:maximize'),
   close: () => ipcRenderer.send('app:close'),
