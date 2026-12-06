@@ -315,7 +315,8 @@ const ROUTES = {
   settings: 'project / Настройки'
 };
 const ADVANCED_ROUTES = new Set(['optstudio', 'modstudio', 'reverselab', 'porting', 'migration', 'apkbuild']);
-function go(route) {
+function go(route, force = false) {
+  if (!force && route === state.route && $('#content')?.firstChild) return;
   state.route = route;
   if (ADVANCED_ROUTES.has(route)) $('#advancedNav')?.classList.remove('collapsed');
   $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.route === route));
@@ -359,9 +360,13 @@ function render() {
 }
 
 /* ------------------------------------------------------------- sidebar */
+let lastSessionSig = '';
 function renderSidebarSessions() {
   const el = $('#sidebarSessions');
   if (!el) return;
+  const sig = JSON.stringify([state.sessionFilter, state.activeSessionId, state.sessions.map(s => [s.id, s.title, s.pinned, s.messages?.length, s.updated])]);
+  if (sig === lastSessionSig && el.firstChild) return;
+  lastSessionSig = sig;
   $('#sessionCount').textContent = state.sessions.length;
   $('#chatCount').textContent = state.sessions.length;
   const q = (state.sessionFilter || '').toLowerCase().trim();
@@ -605,8 +610,8 @@ function viewDashboard() {
   return `${updateBanner}
   ${pulse}
   <section class="hero page-enter">
-    <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v10.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <img class="hero-art" src="../assets/hero-matirq.png" alt="MatirqGPT — AI асистент">
+    <div class="hero-content"><h1>MatirqHub <span>v11.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -825,7 +830,7 @@ function renderChatPage(c) {
       <button class="btn ghost" id="chatRegen">${icon('refresh','icon sm')} Регенерувати</button>
       <button class="btn ghost" id="chatExport" title="Експортувати чат у JSON">${icon('copy','icon sm')} Експорт</button></div>
     ${state.chatSearchOpen ? `<div class="chat-search-bar"><img class="icon sm" src="assets/icons/search.png" alt=""><input id="chatSearchInput" placeholder="Пошук у чаті..." value="${escapeHtml(state.chatSearchQuery)}"><span class="cs-count" id="chatSearchCount">0/0</span><button id="chatSearchPrev" title="Попередній">↑</button><button id="chatSearchNext" title="Наступний">↓</button><button id="chatSearchClose" title="Закрити">✕</button></div>` : ''}
-    <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => `
+    <div class="chat-scroll" id="chatScroll">${(s?.messages || []).map((m, i) => ({ m, i })).slice(-80).map(({ m, i }) => `
       <div class="msg ${m.role === 'user' ? 'user' : ''}" data-i="${i}"><div class="who">${m.role === 'user' ? 'Ви' : 'MatirqGPT'} · ${m.time || ''}</div>
       <div class="md">${markdown(m.text)}</div>
       ${m.role !== 'user' ? choicesHtml(m, i) : ''}
@@ -1103,6 +1108,14 @@ function viewSettings() {
       <div class="field"><label>GitHub репозиторій оновлень</label><input id="setRepo" value="${escapeHtml(st.updateRepo)}"></div>
       <button class="btn" id="checkUpdate">Перевірити оновлення</button><div id="updText" style="color:#9296b5;font-size:12px;margin-top:8px"></div>
       <div class="toggle-row" style="margin-top:16px"><span>Зменшити анімації (Reduce Motion)</span><div class="switch ${st.reduceMotion ? 'on' : ''}" id="swMotion"></div></div>
+      <div class="field" style="margin-top:12px"><label>Візуальний профіль</label><select id="setVisualProfile" class="mh-select">
+        <option value="auto" ${(st.visualProfile || 'auto') === 'auto' ? 'selected' : ''}>Авто (рекомендовано)</option>
+        <option value="quality" ${st.visualProfile === 'quality' ? 'selected' : ''}>QUALITY — максимальна якість</option>
+        <option value="balanced" ${(st.visualProfile || 'auto') === 'balanced' ? 'selected' : ''}>BALANCED — баланс</option>
+        <option value="performance" ${st.visualProfile === 'performance' ? 'selected' : ''}>PERFORMANCE — продуктивність</option>
+      </select></div>
+      <div class="field"><label>Інтенсивність анімацій: ${st.animationIntensity ?? 1}×</label><input id="setAnimIntensity" type="range" min="0.3" max="1.5" step="0.1" value="${st.animationIntensity ?? 1}"></div>
+      <div style="font-size:10px;color:#7f879f">Поточний профіль: <b id="motionCurrent">${window.Motion?.profile || 'balanced'}</b> · FPS: <b id="motionFps">вимірювання…</b></div>
       <div style="margin-top:16px"><button class="btn ghost" id="installOc">Встановити OpenCode</button></div>
       <div class="log" id="setLog" style="margin-top:12px"></div></div>
   </div>
@@ -1136,7 +1149,9 @@ function bindSettings() {
       provider: $('#setProvider').value.trim(), endpoint: $('#setEndpoint').value.trim(),
       model: $('#setModel').value.trim(), key: $('#setKey').value.trim(), updateRepo: $('#setRepo').value.trim(),
       diagWebhook: $('#setDiagWebhook').value.trim(),
-      preferredModel: $('#setPreferredModel').value.trim()
+      preferredModel: $('#setPreferredModel').value.trim(),
+      visualProfile: $('#setVisualProfile')?.value || 'auto',
+      animationIntensity: Number($('#setAnimIntensity')?.value || 1)
     });
     saveSettings(); toast('Налаштування збережено');
   };
@@ -1161,6 +1176,19 @@ function bindSettings() {
     $('#setLog').textContent = r.ok ? `Встановлено: ${r.path}` : r.error;
   };
   $('#swDiagAuto').onclick = e => { state.settings.diagAutoSend = !state.settings.diagAutoSend; e.currentTarget.classList.toggle('on', state.settings.diagAutoSend); saveSettings(); };
+  const prof = $('#setVisualProfile'), intens = $('#setAnimIntensity');
+  if (prof) prof.onchange = () => {
+    state.settings.visualProfile = prof.value;
+    const p = prof.value === 'auto' ? window.Motion.detect() : prof.value;
+    window.Motion.apply(p, Number(intens?.value || 1)); saveSettings();
+    toast('Профіль: ' + p);
+  };
+  if (intens) intens.oninput = () => {
+    state.settings.animationIntensity = Number(intens.value);
+    window.Motion.apply(state.settings.visualProfile === 'auto' ? window.Motion.detect() : state.settings.visualProfile, Number(intens.value));
+    const label = intens.parentElement?.querySelector('label'); if (label) label.textContent = `Інтенсивність анімацій: ${Number(intens.value).toFixed(1)}×`;
+    saveSettings();
+  };
   $('#swAutoModel').onclick = e => { state.settings.autoModel = state.settings.autoModel === false; e.currentTarget.classList.toggle('on', state.settings.autoModel !== false); saveSettings(); };
   $('#swExternal').onclick = e => { state.settings.allowExternalPrivate = !state.settings.allowExternalPrivate; e.currentTarget.classList.toggle('on', state.settings.allowExternalPrivate); saveSettings(); };
   $('#viewDiag').onclick = async () => {
@@ -1333,11 +1361,24 @@ async function handlePasteImage(e) {
 
 /* ------------------------------------------------------------- boot */
 async function boot() {
+  api.onAppEvent?.(evt => {
+    if (evt !== 'performance-mode') return;
+    state.settings.reduceMotion = true;
+    state.settings.visualProfile = 'performance';
+    window.Motion?.apply('performance', 0.6);
+    document.body.classList.add('reduce-motion');
+    window.matirqLiquidGlass?.disable?.();
+    saveSettings();
+    toast('Увімкнено режим продуктивності: анімації та LiquidGlass вимкнено.');
+  });
   window.MHIntel?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go });
   window.MHStudio?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go });
   window.MHWorkstation?.init({ $, $$, esc: escapeHtml, icon, toast, modal, state, go, saveSettings });
   state.settings = await api.getSettings();
-  document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion);
+  const visualProfile = state.settings.visualProfile || 'auto';
+  const chosenProfile = visualProfile === 'auto' ? window.Motion?.detect() || 'balanced' : visualProfile;
+  window.Motion?.apply(chosenProfile, state.settings.animationIntensity ?? 1);
+  document.body.classList.toggle('reduce-motion', !!state.settings.reduceMotion || window.Motion?.reduced);
   loadSessions();
   state.projects = await api.listProjects();
   $('#profileName').textContent = state.settings.playerName || 'slava_gg';
@@ -1410,17 +1451,29 @@ async function boot() {
   if (api.onChatEvent) api.onChatEvent(evt => pushAgentEvent(evt, false));
   if (api.onChatEventUpdate) api.onChatEventUpdate(evt => pushAgentEvent(evt, true));
   if (api.onChatTools) api.onChatTools(d => { state.totalTools = d.total || 0; state.toolCounts = d.counts || {}; updateActivityCard(); });
+  let streamPaintScheduled = false;
   api.onChatChunk(d => {
     state.streamText += d.text;
-    const t = $('#streamText'); if (t) { t.innerHTML = markdown(state.streamText); const sc = $('#chatScroll'); if (sc) { const near = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60; if (near) sc.scrollTop = sc.scrollHeight; } }
+    if (streamPaintScheduled) return;
+    streamPaintScheduled = true;
+    (window.Motion?.frame || requestAnimationFrame)(() => {
+      streamPaintScheduled = false;
+      const t = $('#streamText'); if (!t) return;
+      // Cheap escaped text while streaming; full markdown is rendered once on completion.
+      t.innerHTML = escapeHtml(state.streamText).replace(/\n/g, '<br>');
+      const sc = $('#chatScroll');
+      if (sc) { const near = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80; if (near) sc.scrollTop = sc.scrollHeight; }
+    });
   });
   api.onChatDone((d) => {
     if (d && Array.isArray(d.events) && d.events.length) state.agentEvents = d.events;
     if (d && d.toolCounts) state.toolCounts = d.toolCounts;
     if (d && typeof d.totalTools === 'number') state.totalTools = d.totalTools;
     finishStream(d);
-    if (d && d.ok === false && d.text) toast('AI: ' + d.text.slice(0, 160));
-    if (d && d.ok === false && state.settings.diagAutoSend && state.settings.diagWebhook) {
+    if (d && d.reason === 'USAGE_LIMIT') {
+      modal('Ліміт OpenCode', `<div style="font-size:13px;color:#cfd3e6;line-height:1.5;margin-top:8px">${escapeHtml(d.text || 'Ліміт використання вичерпано.')}<br><br>Відкрийте Налаштування й виберіть іншу модель або підключіть власного провайдера.</div>`, () => go('settings'));
+    } else if (d && d.ok === false && d.text) toast('AI: ' + d.text.slice(0, 160));
+    if (d && d.ok === false && d.reason !== 'USAGE_LIMIT' && state.settings.diagAutoSend && state.settings.diagWebhook) {
       api.diagCapture().then(cap => api.diagSend({ webhook: state.settings.diagWebhook, screenshot: cap.ok ? cap.screenshot : null, note: 'auto:chat_error' })).catch(()=>{});
     }
   });
@@ -1429,9 +1482,14 @@ async function boot() {
   checkUpdate();
   loadOcModels().catch(()=>{});
   refreshSystemHud();
-  setInterval(() => { const c=$('#pulseClock'); if(c) c.textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}); }, 10000);
-  setInterval(refreshSystemHud, 5000);
-  setInterval(() => window.MHIntel?.refresh(), 1500);
-  setInterval(() => window.MHWorkstation?.refresh(), 1200);
+  setInterval(() => { const c=$('#pulseClock'); if(c) c.textContent=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'}); }, 30000);
+  setInterval(refreshSystemHud, 10000);
+  setInterval(() => window.MHIntel?.refresh(), 4000);
+  setInterval(() => window.MHWorkstation?.refresh(), 2500);
+  setTimeout(() => window.Motion?.report(), 6000);
+  setInterval(() => {
+    const f = $('#motionFps'); if (f && window.Motion) { const m = window.Motion.metrics(); f.textContent = m.fps ? `${m.fps} FPS` : 'вимірювання…'; }
+    const c = $('#motionCurrent'); if (c) c.textContent = window.Motion?.profile || 'balanced';
+  }, 3000);
 }
 boot();
