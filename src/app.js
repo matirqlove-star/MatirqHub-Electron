@@ -606,7 +606,7 @@ function viewDashboard() {
   ${pulse}
   <section class="hero page-enter">
     <img class="hero-art" src="../assets/hood.svg" alt="">
-    <div class="hero-content"><h1>MatirqHub <span>v10.0</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
+    <div class="hero-content"><h1>MatirqHub <span>v10.1</span></h1><h2>Створюй. Модифікуй. Удосконалюй.</h2>
     <p>Об'єднуй ігри, оптимізуй проєкти та використовуй силу AI для унікального ігрового досвіду.</p>
     <button class="cta" data-start>Почати роботу →</button></div>
   </section>
@@ -1112,7 +1112,7 @@ function viewSettings() {
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sendDiag">Надіслати звіт зараз</button><button class="btn ghost" id="viewDiag">Показати логи</button></div>
     <div class="log" id="diagLog" style="margin-top:12px;max-height:180px;overflow:auto"></div></div>
   <div class="panel" style="margin-top:14px"><h3>Telegram Bot</h3>
-    <div style="font-size:11px;color:#8f96b2;margin-bottom:10px">Використовується вбудований бот MatirqHub (токен зашифровано в коді, у налаштуваннях його немає). Напишіть боту будь-яке повідомлення — Chat ID визначається автоматично при першому надсиланні.</div>
+    <div style="font-size:11px;color:#8f96b2;margin-bottom:10px">Використовується вбудований бот MatirqHub (токен зашифровано в коді). Chat ID визначається автоматично. Команди в Telegram: <b>/ask &lt;задача&gt;</b>, /status, /pause, /resume, /stop, /approve, /tools, /history, /model, /qa, /build, /checkpoint, /restore, /screen, /log, /help. Кнопки на картці комп’ютера теж керують MatirqGPT.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" id="tgTest">Перевірити / знайти chat</button>
       <button class="btn ghost" id="tgScreen">📸 Скрін у Telegram</button>
