@@ -10,7 +10,7 @@ const { createGameStudio } = require('./modules/game-studio');
 const { createWorkstation } = require('./modules/workstation');
 const { createTelegramController } = require('./modules/telegram-controller');
 
-const APP_VERSION = '12.0.0';
+const APP_VERSION = '12.0.1';
 const DEFAULT_REPO = 'matirqlove-star/MatirqHub-Electron';
 
 let win = null;
@@ -158,6 +158,10 @@ ipcMain.handle('dialog:save-file', async (_e, opts = {}) => {
 ipcMain.handle('dialog:pick-json', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
   return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle('fs:exists', async (_e, p) => {
+  try { const f = String(p?.path || ''); return !!(f && fs.existsSync(f) && fs.statSync(f).isDirectory()); }
+  catch { return false; }
 });
 ipcMain.handle('fs:read-text-file', async (_e, p) => {
   try {
