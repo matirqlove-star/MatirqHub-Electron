@@ -73,9 +73,14 @@ class WorkstationOrchestrator {
 
   async ask({ message, workDir, attachments = [], autoApprove = false, llm = true, isolated = true }) {
     if (this.state.running) return { ok: false, error: 'Вже виконується інша задача. Використайте follow-up або дочекайтесь завершення.' };
+    const rawDir = String(workDir || this.deps.settings()?.workDir || '').trim();
+    const resolvedDir = rawDir ? path.resolve(rawDir) : '';
+    if (!resolvedDir || !fs.existsSync(resolvedDir) || !fs.statSync(resolvedDir).isDirectory()) {
+      return { ok: false, code: 'NO_WORKDIR', needsWorkDir: true, error: 'Спочатку виберіть папку проєкту (кнопка 📁 у чаті або Налаштування → Робоча папка).' };
+    }
     const s = this.state = this.blank();
     s.goal = String(message || '').trim().slice(0, 4000);
-    s.workDir = path.resolve(String(workDir || this.deps.settings()?.workDir || ''));
+    s.workDir = resolvedDir;
     s.attachments = (attachments || []).slice(0, 10);
     s.ctx.task = s.goal; // tools may read goal from shared context
     s.autoIsolate = isolated !== false;
@@ -109,11 +114,13 @@ class WorkstationOrchestrator {
   }
   async process() {
     const s = this.state;
-    let guard = 0;
+    let ticks = 0;
     while (s.running && !s.stopping) {
-      if (s.paused) { await new Promise(r => setTimeout(r, 350)); continue; }
-      if (guard++ > 100) { this.emit('warn', 'Досягнуто ліміту кроків'); break; }
-      const step = s.steps.find(x => x.status === 'queued' || x.status === 'waiting');
+      if (s.paused) { await new Promise(r => setTimeout(r, 800)); continue; }
+      // A pending approval is user-controlled time and must never hit an execution limit.
+      if (s.steps.some(x => x.status === 'waiting')) { await new Promise(r => setTimeout(r, 1000)); continue; }
+      if (ticks++ > 2000) { this.emit('warn', 'Досягнуто ліміту очікування'); break; }
+      const step = s.steps.find(x => x.status === 'queued');
       if (!step) break;
       const params = {
         workDir: s.ctx.workDir || s.workDir, task: s.goal, profile: s.profile,
@@ -206,7 +213,12 @@ class WorkstationOrchestrator {
     this.save(); return { ok: true };
   }
   pause() { if (!this.state.running) return { ok: false, error: 'Немає активної задачі' }; this.state.paused = true; this.emit('warn', 'Пауза'); this.save(); return { ok: true }; }
-  resume() { if (!this.state.running) return { ok: false, error: 'Немає активної задачі' }; this.state.paused = false; this.save(); this.emit('info', 'Продовжено'); return { ok: true }; }
+  resume() {
+    if (!this.state.running) return { ok: false, error: 'Немає активної задачі' };
+    const waiting = this.state.steps.find(x => x.status === 'waiting');
+    if (waiting) return { ok: true, waitingApproval: true, stepId: waiting.id, name: waiting.name };
+    this.state.paused = false; this.save(); this.emit('info', 'Продовжено'); return { ok: true };
+  }
   stop() { if (!this.state.running) return { ok: false, error: 'Немає активної задачі' }; this.state.stopping = true; this.emit('warn', 'Зупинено'); this.finish('stop'); return { ok: true }; }
   cancel() { return this.stop(); }
   retry(id) {
