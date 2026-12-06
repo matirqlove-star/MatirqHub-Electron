@@ -145,6 +145,16 @@ class WorkstationOrchestrator {
         ]);
       } catch (e) { res = { ok: false, summary: e.message }; }
       step.result = res || { ok: false, summary: 'Порожній результат' };
+      // OpenCode usage limit -> automatically retry once with the router's fallback model.
+      const limited = !res?.ok && /usage limit|free usage|rate limit|quota exceeded|USAGE_LIMIT/i.test(JSON.stringify({ r: res?.reason, s: res?.summary, o: res?.output, e: res?.error }));
+      if (limited && s.ctx.modelPlan?.fallback && s.ctx.model !== s.ctx.modelPlan.fallback && step.attempts <= 1) {
+        s.ctx.model = s.ctx.modelPlan.fallback;
+        step.status = 'queued'; step.result = null;
+        this.emit('warn', `Ліміт моделі — перемикаюсь на резервну ${s.ctx.model}`, { stepId: step.id });
+        this.save();
+        await new Promise(r => setTimeout(r, 200));
+        continue;
+      }
       step.status = res?.ok ? 'done' : 'failed';
       step.finishedAt = U.now();
       if (res?.ok) {
